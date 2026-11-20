@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
+using DACS_Nhom19.Services.Scheduling;
 
 namespace DACS_Nhom19.Controllers
 {
@@ -13,10 +14,14 @@ namespace DACS_Nhom19.Controllers
     public class DangKyCaController : Controller
     {
         private readonly ApplicationDbContext _context;
+        private readonly ShiftSchedulingService _scheduling;
 
-        public DangKyCaController(ApplicationDbContext context)
+        public DangKyCaController(
+            ApplicationDbContext context,
+            ShiftSchedulingService scheduling)
         {
             _context = context;
+            _scheduling = scheduling;
         }
 
         // =====================================
@@ -125,14 +130,21 @@ namespace DACS_Nhom19.Controllers
         // =====================================
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Create(DangKyCaFormViewModel model)
+        public async Task<IActionResult> Create(
+            DangKyCaFormViewModel model)
         {
             if (IsNhanVien())
             {
-                var currentNhanVienId = await GetCurrentNhanVienIdAsync();
-                if (currentNhanVienId == null) return Forbid();
+                var employeeId = await GetCurrentNhanVienIdAsync();
 
-                model.MaNhanVien = currentNhanVienId.Value;
+                if (employeeId == null)
+                    return Forbid();
+
+                // Luôn lấy mã nhân viên từ tài khoản đang đăng nhập.
+                model.MaNhanVien = employeeId.Value;
+
+                // Bỏ giá trị mà trình duyệt đã gửi cho trường này.
+                ModelState.Remove(nameof(model.MaNhanVien));
             }
 
             if (!ModelState.IsValid)
@@ -141,42 +153,21 @@ namespace DACS_Nhom19.Controllers
                 return View(model);
             }
 
-            // 1. Chặn trùng cùng 1 ca trong cùng 1 ngày
-            bool isDuplicate = await _context.DangKyCas.AnyAsync(x =>
-                x.MaNhanVien == model.MaNhanVien &&
-                x.MaCa == model.MaCa &&
-                x.NgayLam == model.NgayLam);
+            var result = await _scheduling.RegisterAsync(
+                model.MaNhanVien,
+                model.MaCa,
+                model.NgayLam,
+                model.GhiChu);
 
-            if (isDuplicate)
+            if (result.Decision == ShiftDecision.Rejected)
             {
-                ModelState.AddModelError("", "Bạn đã đăng ký ca này trong ngày đã chọn.");
+                ModelState.AddModelError("", result.Message);
+
                 await PrepareCreateEditView(model);
                 return View(model);
             }
 
-            // 2. Chặn trùng giờ
-            var loiTrungGio = await CheckDangKyCaBiTrungGio(model.MaNhanVien, model.MaCa, model.NgayLam);
-            if (!string.IsNullOrEmpty(loiTrungGio))
-            {
-                ModelState.AddModelError("", loiTrungGio);
-                await PrepareCreateEditView(model);
-                return View(model);
-            }
-
-            var dangKyCa = new DangKyCa
-            {
-                MaNhanVien = model.MaNhanVien,
-                MaCa = model.MaCa,
-                NgayLam = model.NgayLam,
-                GhiChu = model.GhiChu,
-                TrangThai = "Chờ duyệt",
-                NgayDangKy = DateTime.Now
-            };
-
-            _context.DangKyCas.Add(dangKyCa);
-            await _context.SaveChangesAsync();
-
-            TempData["Success"] = "Đăng ký ca thành công.";
+            TempData["Success"] = result.Message;
             return RedirectToAction(nameof(Index));
         }
 
@@ -185,22 +176,37 @@ namespace DACS_Nhom19.Controllers
         // =====================================
         public async Task<IActionResult> Edit(int? id)
         {
-            if (id == null) return NotFound();
+            if (id == null)
+                return NotFound();
 
             var dangKyCa = await _context.DangKyCas.FindAsync(id);
-            if (dangKyCa == null) return NotFound();
 
+            if (dangKyCa == null)
+                return NotFound();
+
+            // Nhân viên chỉ được truy cập đăng ký của chính mình.
             if (IsNhanVien())
             {
                 var currentNhanVienId = await GetCurrentNhanVienIdAsync();
-                if (currentNhanVienId == null || dangKyCa.MaNhanVien != currentNhanVienId.Value)
-                    return Forbid();
 
-                if (dangKyCa.TrangThai != "Chờ duyệt")
+                if (currentNhanVienId == null ||
+                    dangKyCa.MaNhanVien != currentNhanVienId.Value)
+                {
                     return Forbid();
+                }
             }
 
-            var vm = new DangKyCaFormViewModel
+            // Áp dụng cho cả nhân viên và quản lý.
+            if (dangKyCa.TrangThai != "Chờ duyệt")
+            {
+                TempData["Error"] =
+                    "Chỉ được sửa đăng ký đang chờ. " +
+                    "Đăng ký đã duyệt phải được xử lý tại mục Phân công ca.";
+
+                return RedirectToAction(nameof(Index));
+            }
+
+            var model = new DangKyCaFormViewModel
             {
                 MaNhanVien = dangKyCa.MaNhanVien,
                 MaCa = dangKyCa.MaCa,
@@ -208,9 +214,11 @@ namespace DACS_Nhom19.Controllers
                 GhiChu = dangKyCa.GhiChu
             };
 
-            await PrepareCreateEditView(vm);
+            await PrepareCreateEditView(model);
+
             ViewBag.MaDangKy = dangKyCa.MaDangKy;
-            return View(vm);
+
+            return View(model);
         }
 
         // =====================================
@@ -218,61 +226,111 @@ namespace DACS_Nhom19.Controllers
         // =====================================
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Edit(int id, DangKyCaFormViewModel model)
+        public async Task<IActionResult> Edit(
+             int id,
+             DangKyCaFormViewModel model)
         {
             var dangKyCa = await _context.DangKyCas.FindAsync(id);
-            if (dangKyCa == null) return NotFound();
 
+            if (dangKyCa == null)
+                return NotFound();
+
+            // Xác minh quyền trước khi sửa dữ liệu.
             if (IsNhanVien())
             {
                 var currentNhanVienId = await GetCurrentNhanVienIdAsync();
-                if (currentNhanVienId == null || dangKyCa.MaNhanVien != currentNhanVienId.Value)
-                    return Forbid();
 
-                if (dangKyCa.TrangThai != "Chờ duyệt")
+                if (currentNhanVienId == null ||
+                    dangKyCa.MaNhanVien != currentNhanVienId.Value)
+                {
                     return Forbid();
+                }
 
+                // Không tin mã nhân viên do trình duyệt gửi lên.
                 model.MaNhanVien = currentNhanVienId.Value;
+
+                ModelState.Remove(nameof(model.MaNhanVien));
+            }
+
+            // Quản lý cũng không được sửa đăng ký đã được xử lý.
+            if (dangKyCa.TrangThai != "Chờ duyệt")
+            {
+                TempData["Error"] =
+                    "Chỉ được sửa đăng ký đang chờ. " +
+                    "Đăng ký đã duyệt phải được xử lý tại mục Phân công ca.";
+
+                return RedirectToAction(nameof(Index));
+            }
+
+            if (model.GhiChu?.Length > 255)
+            {
+                ModelState.AddModelError(
+                    nameof(model.GhiChu),
+                    "Ghi chú không được vượt quá 255 ký tự.");
             }
 
             if (!ModelState.IsValid)
             {
                 await PrepareCreateEditView(model);
+
                 ViewBag.MaDangKy = id;
+
                 return View(model);
             }
 
-            bool isDuplicate = await _context.DangKyCas.AnyAsync(x =>
-                x.MaNhanVien == model.MaNhanVien &&
-                x.MaCa == model.MaCa &&
-                x.NgayLam == model.NgayLam &&
-                x.MaDangKy != id);
+            // Kiểm tra bằng cùng thuật toán đang dùng khi đăng ký mới.
+            // Bỏ qua chính bản ghi đang sửa khi kiểm tra trùng đăng ký.
+            var check = await _scheduling.CheckAsync(
+                model.MaNhanVien,
+                model.MaCa,
+                model.NgayLam,
+                ignoreRegistrationId: id);
 
-            if (isDuplicate)
+            if (check.Decision == ShiftDecision.Rejected)
             {
-                ModelState.AddModelError("", "Đã tồn tại đăng ký giống như vậy.");
+                ModelState.AddModelError("", check.Message);
+
                 await PrepareCreateEditView(model);
+
                 ViewBag.MaDangKy = id;
+
                 return View(model);
             }
 
-            var loiTrungGio = await CheckDangKyCaBiTrungGio(model.MaNhanVien, model.MaCa, model.NgayLam, id);
-            if (!string.IsNullOrEmpty(loiTrungGio))
+            // Nếu đổi nhân viên, ca hoặc ngày thì tính lại thời điểm
+            // vào hàng chờ, tránh giữ ưu tiên của yêu cầu cũ.
+            bool changedTarget =
+                dangKyCa.MaNhanVien != model.MaNhanVien ||
+                dangKyCa.MaCa != model.MaCa ||
+                dangKyCa.NgayLam != model.NgayLam;
+
+            if (changedTarget)
             {
-                ModelState.AddModelError("", loiTrungGio);
-                await PrepareCreateEditView(model);
-                ViewBag.MaDangKy = id;
-                return View(model);
+                dangKyCa.NgayDangKy =
+                    ShiftSchedulingService.VietnamNow;
             }
 
             dangKyCa.MaNhanVien = model.MaNhanVien;
             dangKyCa.MaCa = model.MaCa;
             dangKyCa.NgayLam = model.NgayLam;
-            dangKyCa.GhiChu = model.GhiChu;
+
+            dangKyCa.GhiChu = string.IsNullOrWhiteSpace(model.GhiChu)
+                ? null
+                : model.GhiChu.Trim();
+
+            dangKyCa.KetQuaXuLy = check.Message;
+
+            dangKyCa.TuDongDuyet = false;
+            dangKyCa.NgayDuyet = null;
+            dangKyCa.NguoiDuyet = null;
 
             await _context.SaveChangesAsync();
 
-            TempData["Success"] = "Cập nhật đăng ký ca thành công.";
+            // SchedulingWriteFilter sẽ xét lại danh sách chờ
+            // trước khi hoàn tất transaction của yêu cầu này.
+            TempData["Success"] =
+                "Đã cập nhật đăng ký. Hệ thống sẽ xét lại điều kiện duyệt.";
+
             return RedirectToAction(nameof(Index));
         }
 
@@ -281,23 +339,36 @@ namespace DACS_Nhom19.Controllers
         // =====================================
         public async Task<IActionResult> Delete(int? id)
         {
-            if (id == null) return NotFound();
+            if (id == null)
+                return NotFound();
 
             var dangKyCa = await _context.DangKyCas
                 .Include(x => x.MaNhanVienNavigation)
                 .Include(x => x.MaCaNavigation)
                 .FirstOrDefaultAsync(x => x.MaDangKy == id);
 
-            if (dangKyCa == null) return NotFound();
+            if (dangKyCa == null)
+                return NotFound();
 
             if (IsNhanVien())
             {
                 var currentNhanVienId = await GetCurrentNhanVienIdAsync();
-                if (currentNhanVienId == null || dangKyCa.MaNhanVien != currentNhanVienId.Value)
-                    return Forbid();
 
-                if (dangKyCa.TrangThai != "Chờ duyệt")
+                if (currentNhanVienId == null ||
+                    dangKyCa.MaNhanVien != currentNhanVienId.Value)
+                {
                     return Forbid();
+                }
+            }
+
+            // Áp dụng cho mọi vai trò được truy cập controller.
+            if (dangKyCa.TrangThai != "Chờ duyệt")
+            {
+                TempData["Error"] =
+                    "Chỉ được xóa đăng ký đang chờ. " +
+                    "Đăng ký đã duyệt phải được xử lý tại mục Phân công ca.";
+
+                return RedirectToAction(nameof(Index));
             }
 
             return View(dangKyCa);
@@ -311,21 +382,36 @@ namespace DACS_Nhom19.Controllers
         public async Task<IActionResult> DeleteConfirmed(int id)
         {
             var dangKyCa = await _context.DangKyCas.FindAsync(id);
-            if (dangKyCa == null) return NotFound();
+
+            if (dangKyCa == null)
+                return NotFound();
 
             if (IsNhanVien())
             {
                 var currentNhanVienId = await GetCurrentNhanVienIdAsync();
-                if (currentNhanVienId == null || dangKyCa.MaNhanVien != currentNhanVienId.Value)
-                    return Forbid();
 
-                if (dangKyCa.TrangThai != "Chờ duyệt")
+                if (currentNhanVienId == null ||
+                    dangKyCa.MaNhanVien != currentNhanVienId.Value)
+                {
                     return Forbid();
+                }
+            }
+
+            // Kiểm tra lại tại POST, không chỉ kiểm tra ở trang GET.
+            if (dangKyCa.TrangThai != "Chờ duyệt")
+            {
+                TempData["Error"] =
+                    "Chỉ được xóa đăng ký đang chờ. " +
+                    "Đăng ký đã duyệt phải được xử lý tại mục Phân công ca.";
+
+                return RedirectToAction(nameof(Index));
             }
 
             _context.DangKyCas.Remove(dangKyCa);
+
             await _context.SaveChangesAsync();
-            TempData["Success"] = "Xóa đăng ký ca thành công.";
+
+            TempData["Success"] = "Đã xóa đăng ký đang chờ.";
 
             return RedirectToAction(nameof(Index));
         }
@@ -338,66 +424,45 @@ namespace DACS_Nhom19.Controllers
         [Authorize(Roles = "Admin,Quản lý")]
         public async Task<IActionResult> Duyet(int id)
         {
-            var dangKyCa = await _context.DangKyCas
-                .Include(x => x.MaCaNavigation)
+            var registration = await _context.DangKyCas
                 .FirstOrDefaultAsync(x => x.MaDangKy == id);
 
-            if (dangKyCa == null) return NotFound();
+            if (registration == null)
+                return NotFound();
 
-            if (dangKyCa.TrangThai != "Chờ duyệt")
+            // Xét cả hàng chờ theo thứ tự, không nhảy người phía trước.
+            await _scheduling.ProcessWaitingAsync();
+
+            if (registration.TrangThai == "Đã duyệt")
             {
-                TempData["Error"] = "Đăng ký này đã được xử lý trước đó.";
-                return RedirectToAction(nameof(Index));
+                TempData["Success"] =
+                    registration.KetQuaXuLy ?? "Đăng ký đã được duyệt.";
+            }
+            else
+            {
+                TempData["Error"] =
+                    registration.KetQuaXuLy
+                    ?? "Đăng ký chưa đủ điều kiện được duyệt.";
             }
 
-            // Kiểm tra chồng giờ với phân công đã có
-            var phanCongKhac = await _context.PhanCongCas
-                .Include(x => x.MaCaNavigation)
-                .Where(x =>
-                    x.MaNhanVien == dangKyCa.MaNhanVien &&
-                    x.NgayLam == dangKyCa.NgayLam &&
-                    x.TrangThai != "Đã hủy")
-                .ToListAsync();
+            return RedirectToAction(nameof(Index));
+        }
 
-            foreach (var item in phanCongKhac)
-            {
-                var caCu = item.MaCaNavigation;
-                var caMoi = dangKyCa.MaCaNavigation;
 
-                bool biChongGio =
-                    caMoi.GioBatDau < caCu.GioKetThuc &&
-                    caCu.GioBatDau < caMoi.GioKetThuc;
+        // =====================================
+        // Xet Lai danh sach cho` (POST)
+        // =====================================
 
-                if (biChongGio)
-                {
-                    TempData["Error"] = $"Không thể duyệt vì bị trùng giờ với ca '{caCu.TenCa}' đã được phân công.";
-                    return RedirectToAction(nameof(Index));
-                }
-            }
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Admin,Quản lý")]
+        public async Task<IActionResult> XetLaiDanhSachCho()
+        {
+            await _scheduling.SynchronizeAndProcessAsync();
 
-            // Tạo phân công chính thức
-            var nguoiDuyetId = GetCurrentTaiKhoanId();
+            TempData["Success"] =
+                "Đã kiểm tra lại danh sách chờ theo thứ tự đăng ký.";
 
-            var phanCong = new PhanCongCa
-            {
-                MaNhanVien = dangKyCa.MaNhanVien,
-                MaCa = dangKyCa.MaCa,
-                NgayLam = dangKyCa.NgayLam,
-                TrangThai = "Đã phân công",
-                GhiChu = "Tạo từ đăng ký ca",
-                NgayTao = DateTime.Now,
-                NguoiTao = nguoiDuyetId
-            };
-
-            _context.PhanCongCas.Add(phanCong);
-
-            dangKyCa.TrangThai = "Đã duyệt";
-            dangKyCa.NgayDuyet = DateTime.Now;
-            dangKyCa.NguoiDuyet = nguoiDuyetId;
-
-            await _context.SaveChangesAsync();
-
-            TempData["Success"] = "Duyệt đăng ký ca thành công.";
             return RedirectToAction(nameof(Index));
         }
 
@@ -407,35 +472,48 @@ namespace DACS_Nhom19.Controllers
         [HttpPost]
         [ValidateAntiForgeryToken]
         [Authorize(Roles = "Admin,Quản lý")]
-        public async Task<IActionResult> TuChoi(int id, string? lyDo)
+        public async Task<IActionResult> TuChoi(
+    int id,
+    string? lyDo)
         {
             var dangKyCa = await _context.DangKyCas.FindAsync(id);
-            if (dangKyCa == null) return NotFound();
+
+            if (dangKyCa == null)
+                return NotFound();
 
             if (dangKyCa.TrangThai != "Chờ duyệt")
             {
-                TempData["Error"] = "Đăng ký này đã được xử lý trước đó.";
+                TempData["Error"] =
+                    "Chỉ được từ chối đăng ký đang chờ.";
+
+                return RedirectToAction(nameof(Index));
+            }
+
+            if (lyDo?.Length > 200)
+            {
+                TempData["Error"] =
+                    "Lý do từ chối không được vượt quá 200 ký tự.";
+
                 return RedirectToAction(nameof(Index));
             }
 
             dangKyCa.TrangThai = "Từ chối";
-            dangKyCa.NgayDuyet = DateTime.Now;
+
+            dangKyCa.NgayDuyet =
+                ShiftSchedulingService.VietnamNow;
+
             dangKyCa.NguoiDuyet = GetCurrentTaiKhoanId();
 
-            if (!string.IsNullOrWhiteSpace(lyDo))
-            {
-                dangKyCa.GhiChu = string.IsNullOrWhiteSpace(dangKyCa.GhiChu)
-                    ? $"[Từ chối] {lyDo}"
-                    : $"{dangKyCa.GhiChu} | [Từ chối] {lyDo}";
+            dangKyCa.TuDongDuyet = false;
 
-                // Giới hạn 255 ký tự như model quy định
-                if (dangKyCa.GhiChu.Length > 255)
-                    dangKyCa.GhiChu = dangKyCa.GhiChu.Substring(0, 255);
-            }
+            dangKyCa.KetQuaXuLy = string.IsNullOrWhiteSpace(lyDo)
+                ? "Quản lý từ chối đăng ký."
+                : $"Quản lý từ chối: {lyDo.Trim()}";
 
             await _context.SaveChangesAsync();
 
             TempData["Success"] = "Đã từ chối đăng ký ca.";
+
             return RedirectToAction(nameof(Index));
         }
 
@@ -488,12 +566,43 @@ namespace DACS_Nhom19.Controllers
             var caMoi = await _context.CaLams.FirstOrDefaultAsync(x => x.MaCa == maCa);
             if (caMoi == null) return "Ca làm không hợp lệ.";
 
+            // 1. Kiểm tra trùng đăng ký cùng ca, cùng ngày
+            var dangKyTrungCa = await _context.DangKyCas
+                .Include(x => x.MaCaNavigation)
+                .FirstOrDefaultAsync(x =>
+                    x.MaNhanVien == maNhanVien &&
+                    x.NgayLam == ngayLam &&
+                    x.MaCa == maCa &&
+                    x.MaDangKy != currentId &&
+                    x.TrangThai != "Từ chối");
+
+            if (dangKyTrungCa != null)
+            {
+                return $"Bạn đã đăng ký ca '{dangKyTrungCa.MaCaNavigation.TenCa}' trong ngày này.";
+            }
+
+            // 2. Kiểm tra đã được phân công đúng ca này trong ngày chưa
+            var phanCongTrungCa = await _context.PhanCongCas
+                .Include(x => x.MaCaNavigation)
+                .FirstOrDefaultAsync(x =>
+                    x.MaNhanVien == maNhanVien &&
+                    x.NgayLam == ngayLam &&
+                    x.MaCa == maCa &&
+                    x.TrangThai != "Đã hủy");
+
+            if (phanCongTrungCa != null)
+            {
+                return $"Nhân viên đã được phân công ca '{phanCongTrungCa.MaCaNavigation.TenCa}' trong ngày này.";
+            }
+
+            // 3. Kiểm tra chồng giờ với đăng ký ca khác
             var dangKyKhac = await _context.DangKyCas
                 .Include(x => x.MaCaNavigation)
                 .Where(x =>
                     x.MaNhanVien == maNhanVien &&
                     x.NgayLam == ngayLam &&
                     x.MaDangKy != currentId &&
+                    x.MaCa != maCa &&
                     x.TrangThai != "Từ chối")
                 .ToListAsync();
 
@@ -502,14 +611,16 @@ namespace DACS_Nhom19.Controllers
                 var caCu = item.MaCaNavigation;
                 bool biChongGio = caMoi.GioBatDau < caCu.GioKetThuc && caCu.GioBatDau < caMoi.GioKetThuc;
                 if (biChongGio)
-                    return $"Ca đăng ký bị trùng giờ với ca '{caCu.TenCa}' trong cùng ngày.";
+                    return $"Ca đăng ký bị chồng giờ với ca đăng ký '{caCu.TenCa}' trong cùng ngày.";
             }
 
+            // 4. Kiểm tra chồng giờ với phân công ca khác
             var phanCongKhac = await _context.PhanCongCas
                 .Include(x => x.MaCaNavigation)
                 .Where(x =>
                     x.MaNhanVien == maNhanVien &&
                     x.NgayLam == ngayLam &&
+                    x.MaCa != maCa &&
                     x.TrangThai != "Đã hủy")
                 .ToListAsync();
 
@@ -518,7 +629,7 @@ namespace DACS_Nhom19.Controllers
                 var caCu = item.MaCaNavigation;
                 bool biChongGio = caMoi.GioBatDau < caCu.GioKetThuc && caCu.GioBatDau < caMoi.GioKetThuc;
                 if (biChongGio)
-                    return $"Ca đăng ký bị trùng giờ với phân công '{caCu.TenCa}' đã có trong ngày.";
+                    return $"Ca đăng ký bị chồng giờ với phân công '{caCu.TenCa}' đã có trong ngày.";
             }
 
             return null;

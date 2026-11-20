@@ -5,22 +5,29 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
+using DACS_Nhom19.Services.Scheduling;
+
+
 namespace DACS_Nhom19.Controllers
 {
     [Authorize(Roles = "Admin,Quản lý")]
     public class PhanCongCaController : Controller
     {
-        
-        private readonly ApplicationDbContext _context;
 
-        public PhanCongCaController(ApplicationDbContext context)
+        private readonly ApplicationDbContext _context;
+        private readonly ShiftSchedulingService _scheduling;
+
+        public PhanCongCaController(
+            ApplicationDbContext context,
+            ShiftSchedulingService scheduling)
         {
             _context = context;
+            _scheduling = scheduling;
         }
 
         // =========================================
         // 1. DANH SÁCH PHÂN CÔNG CA
-      
+
         // =========================================
         public async Task<IActionResult> Index(string keyword, string ngayLam, int? maCa, string trangThai)
         {
@@ -29,7 +36,7 @@ namespace DACS_Nhom19.Controllers
                 .Include(x => x.MaCaNavigation)
                 .AsQueryable();
 
-            
+
             if (!string.IsNullOrWhiteSpace(keyword))
             {
                 query = query.Where(x =>
@@ -39,19 +46,19 @@ namespace DACS_Nhom19.Controllers
                     x.MaCaNavigation.MaCaCode.Contains(keyword));
             }
 
-            
+
             if (!string.IsNullOrWhiteSpace(ngayLam) && DateOnly.TryParse(ngayLam, out var dateValue))
             {
                 query = query.Where(x => x.NgayLam == dateValue);
             }
 
-            
+
             if (maCa.HasValue)
             {
                 query = query.Where(x => x.MaCa == maCa.Value);
             }
 
-            
+
             if (!string.IsNullOrWhiteSpace(trangThai))
             {
                 query = query.Where(x => x.TrangThai == trangThai);
@@ -122,11 +129,27 @@ namespace DACS_Nhom19.Controllers
                 phanCongCa.NgayTao = DateTime.Now;
                 phanCongCa.NguoiTao = GetCurrentTaiKhoanId();
 
-                _context.Add(phanCongCa);
-                await _context.SaveChangesAsync();
+                try
+                {
+                    _context.Add(phanCongCa);
+                    await _context.SaveChangesAsync();
 
-                TempData["Success"] = "Thêm phân công ca thành công.";
-                return RedirectToAction(nameof(Index));
+                    TempData["Success"] = "Thêm phân công ca thành công.";
+                    return RedirectToAction(nameof(Index));
+                }
+                catch (DbUpdateException ex)
+                {
+                    var message = ex.InnerException?.Message ?? ex.Message;
+
+                    if (message.Contains("vượt quá số lượng nhân viên tối đa"))
+                    {
+                        ModelState.AddModelError("", "Ca làm đã vượt quá số lượng nhân viên tối đa cho phép.");
+                    }
+                    else
+                    {
+                        ModelState.AddModelError("", "Không thể lưu phân công ca. Vui lòng kiểm tra lại dữ liệu.");
+                    }
+                }
             }
 
             await LoadDropdowns(phanCongCa.MaNhanVien, phanCongCa.MaCa);
@@ -200,26 +223,46 @@ namespace DACS_Nhom19.Controllers
         public async Task<IActionResult> DeleteConfirmed(int id)
         {
             var phanCong = await _context.PhanCongCas.FindAsync(id);
+
             if (phanCong == null)
             {
-                TempData["Error"] = "Phân công không tồn tại.";
+                TempData["Error"] =
+                    "Phân công không tồn tại.";
+
+                return RedirectToAction(nameof(Index));
+            }
+
+            if (phanCong.TrangThai == "Hoàn thành")
+            {
+                TempData["Error"] =
+                    "Không xóa phân công đã hoàn thành vì dữ liệu này dùng cho thống kê.";
+
                 return RedirectToAction(nameof(Index));
             }
 
             try
             {
                 _context.PhanCongCas.Remove(phanCong);
+
                 await _context.SaveChangesAsync();
-                TempData["Success"] = "Xóa phân công ca thành công.";
+
+                TempData["Success"] =
+                    "Đã xóa phân công ca.";
             }
             catch (DbUpdateException)
             {
-                TempData["Error"] = "Không thể xóa phân công này.";
+                // Báo lỗi ModelState để SchedulingWriteFilter
+                // không commit transaction và không tiếp tục xét hàng chờ.
+                ModelState.AddModelError(
+                    "",
+                    "Không thể xóa phân công này.");
+
+                TempData["Error"] =
+                    "Không thể xóa phân công này do ràng buộc dữ liệu.";
             }
 
             return RedirectToAction(nameof(Index));
         }
-
 
         // =========================================
         // 9. ĐÁNH DẤU HOÀN THÀNH (POST)
@@ -228,19 +271,52 @@ namespace DACS_Nhom19.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> HoanThanh(int id)
         {
-            var phanCong = await _context.PhanCongCas.FindAsync(id);
-            if (phanCong == null) return NotFound();
+            var phanCong = await _context.PhanCongCas
+                .Include(x => x.MaCaNavigation)
+                .FirstOrDefaultAsync(x => x.MaPhanCong == id);
 
-            if (phanCong.TrangThai != "Hoàn thành" && phanCong.TrangThai != "Đã hủy")
+            if (phanCong == null)
+                return NotFound();
+
+            if (phanCong.TrangThai == "Hoàn thành" ||
+                phanCong.TrangThai == "Đã hủy" ||
+                phanCong.TrangThai == "Nghỉ")
             {
-                phanCong.TrangThai = "Hoàn thành";
-                await _context.SaveChangesAsync();
-                TempData["Success"] = "Đã cập nhật trạng thái hoàn thành.";
+                TempData["Error"] =
+                    "Phân công này không thể chuyển sang Hoàn thành.";
+
+                return RedirectToAction(nameof(Index));
             }
-            else
+
+            var caLam = phanCong.MaCaNavigation;
+
+            if (caLam.GioBatDau == caLam.GioKetThuc)
             {
-                TempData["Error"] = "Phân công này đã kết thúc trước đó.";
+                TempData["Error"] =
+                    "Ca làm có giờ bắt đầu và kết thúc không hợp lệ.";
+
+                return RedirectToAction(nameof(Index));
             }
+
+            var interval = ShiftTimeCalculator.CreateInterval(
+                phanCong.NgayLam,
+                caLam.GioBatDau,
+                caLam.GioKetThuc);
+
+            if (ShiftSchedulingService.VietnamNow < interval.End)
+            {
+                TempData["Error"] =
+                    "Chưa đến giờ kết thúc ca.";
+
+                return RedirectToAction(nameof(Index));
+            }
+
+            phanCong.TrangThai = "Hoàn thành";
+
+            await _context.SaveChangesAsync();
+
+            TempData["Success"] =
+                "Đã đánh dấu phân công hoàn thành.";
 
             return RedirectToAction(nameof(Index));
         }
@@ -338,95 +414,238 @@ namespace DACS_Nhom19.Controllers
 
 
         // VALIDATE: chống trùng + chồng giờ
-        private async Task ValidatePhanCongCa(PhanCongCa phanCongCa, int? currentId = null)
+        // VALIDATE: kiểm tra điều kiện phân công ca
+        private async Task ValidatePhanCongCa(
+            PhanCongCa phanCongCa,
+            int? currentId = null)
         {
-           
-            bool isDuplicate = await _context.PhanCongCas.AnyAsync(x =>
-                x.MaNhanVien == phanCongCa.MaNhanVien &&
-                x.MaCa == phanCongCa.MaCa &&
-                x.NgayLam == phanCongCa.NgayLam &&
-                x.MaPhanCong != currentId);
-
-            if (isDuplicate)
-            {
-                ModelState.AddModelError("", "Nhân viên này đã được phân vào ca này trong ngày đã chọn.");
-            }
-
-            
-            var caMoi = await _context.CaLams.FirstOrDefaultAsync(x => x.MaCa == phanCongCa.MaCa);
-            if (caMoi == null)
-            {
-                ModelState.AddModelError("MaCa", "Ca làm không hợp lệ.");
-                return;
-            }
-
-           
-            var danhSachCaDaPhan = await _context.PhanCongCas
-                .Include(x => x.MaCaNavigation)
-                .Where(x =>
-                    x.MaNhanVien == phanCongCa.MaNhanVien &&
-                    x.NgayLam == phanCongCa.NgayLam &&
-                    x.MaPhanCong != currentId &&
-                    x.TrangThai != "Đã hủy")
-                .ToListAsync();
-
-            
-            foreach (var item in danhSachCaDaPhan)
-            {
-                var caCu = item.MaCaNavigation;
-
-                bool biChongGio =
-                    caMoi.GioBatDau < caCu.GioKetThuc &&
-                    caCu.GioBatDau < caMoi.GioKetThuc;
-
-                if (biChongGio)
-                {
-                    ModelState.AddModelError("", $"Nhân viên đang bị chồng giờ với ca '{caCu.TenCa}' trong ngày đã chọn.");
-                    break;
-                }
-            }
-        }
-
-        
-        private async Task LoadDropdowns(int? selectedNhanVien = null, int? selectedCa = null)
-        {
-            
-            var nhanViens = await _context.NhanViens
-                .Where(x => x.TrangThai != "Nghỉ việc")
-                .OrderBy(x => x.HoTen)
-                .ToListAsync();
-
-            var nhanVienData = nhanViens.Select(x => new
-            {
-                x.MaNhanVien,
-                HienThi = x.MaNhanVienCode + " - " + x.HoTen
-            }).ToList();
-
-            ViewBag.MaNhanVien = new SelectList(nhanVienData, "MaNhanVien", "HienThi", selectedNhanVien);
-
-          
-            var caLams = await _context.CaLams
-                .Where(x => x.TrangThai == "Hoạt động")
-                .OrderBy(x => x.GioBatDau)
-                .ToListAsync();
-
-            var caLamData = caLams.Select(x => new
-            {
-                x.MaCa,
-                HienThi = x.MaCaCode + " - " + x.TenCa
-            }).ToList();
-
-            ViewBag.MaCa = new SelectList(caLamData, "MaCa", "HienThi", selectedCa);
-
-           
-            ViewBag.TrangThaiList = new SelectList(new List<string>
+            // 1. Kiểm tra trạng thái hợp lệ.
+            var allowedStatuses = new[]
             {
                 "Đã phân công",
                 "Đổi ca",
                 "Nghỉ",
                 "Đã hủy",
                 "Hoàn thành"
-            });
+            };
+
+            if (!allowedStatuses.Contains(phanCongCa.TrangThai))
+            {
+                ModelState.AddModelError(
+                    nameof(phanCongCa.TrangThai),
+                    "Trạng thái phân công không hợp lệ.");
+
+                return;
+            }
+
+            // 2. Kiểm tra độ dài ghi chú.
+            if (phanCongCa.GhiChu?.Length > 255)
+            {
+                ModelState.AddModelError(
+                    nameof(phanCongCa.GhiChu),
+                    "Ghi chú không được vượt quá 255 ký tự.");
+
+                return;
+            }
+
+            bool changedTarget = true;
+
+            // 3. Kiểm tra khi sửa phân công đã tồn tại.
+            if (currentId.HasValue)
+            {
+                var original = await _context.PhanCongCas
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(x =>
+                        x.MaPhanCong == currentId.Value);
+
+                if (original == null)
+                {
+                    ModelState.AddModelError(
+                        "",
+                        "Phân công không còn tồn tại.");
+
+                    return;
+                }
+
+                // Không sửa lại phân công đã kết thúc
+                // hoặc đã giải phóng chỗ.
+                if (original.TrangThai == "Hoàn thành" ||
+                    original.TrangThai == "Đã hủy" ||
+                    original.TrangThai == "Nghỉ")
+                {
+                    ModelState.AddModelError(
+                        "",
+                        "Phân công đã kết thúc hoặc đã giải phóng chỗ. " +
+                        "Hãy tạo phân công mới nếu cần.");
+
+                    return;
+                }
+
+                // Giữ thông tin tạo ban đầu.
+                // Không lấy hai giá trị này từ dữ liệu trình duyệt.
+                phanCongCa.NgayTao = original.NgayTao;
+                phanCongCa.NguoiTao = original.NguoiTao;
+
+                // Xác định có đổi nhân viên, ca hoặc ngày hay không.
+                changedTarget =
+                    original.MaNhanVien != phanCongCa.MaNhanVien ||
+                    original.MaCa != phanCongCa.MaCa ||
+                    original.NgayLam != phanCongCa.NgayLam;
+
+                // Kiểm tra liên kết với đăng ký đã duyệt.
+                bool linkedToRegistration = await _context.DangKyCas
+                    .AnyAsync(x =>
+                        x.MaNhanVien == original.MaNhanVien &&
+                        x.MaCa == original.MaCa &&
+                        x.NgayLam == original.NgayLam &&
+                        x.TrangThai == "Đã duyệt");
+
+                if (linkedToRegistration && changedTarget)
+                {
+                    ModelState.AddModelError(
+                        "",
+                        "Phân công này liên kết với đăng ký đã duyệt. " +
+                        "Hãy hủy phân công cũ rồi tạo đăng ký hoặc phân công mới.");
+
+                    return;
+                }
+
+                // Khi hủy hoặc cho nghỉ, không được đồng thời
+                // thay đổi nhân viên, ca và ngày của phân công.
+                if (changedTarget &&
+                    (phanCongCa.TrangThai == "Nghỉ" ||
+                     phanCongCa.TrangThai == "Đã hủy"))
+                {
+                    ModelState.AddModelError(
+                        "",
+                        "Khi hủy hoặc cho nghỉ, hãy giữ nguyên nhân viên, ca và ngày.");
+
+                    return;
+                }
+            }
+            else if (phanCongCa.TrangThai != "Đã phân công")
+            {
+                // Phân công mới phải bắt đầu ở trạng thái này.
+                ModelState.AddModelError(
+                    nameof(phanCongCa.TrangThai),
+                    "Phân công mới phải có trạng thái Đã phân công.");
+
+                return;
+            }
+
+            // 4. Hủy hoặc nghỉ không chiếm chỗ và không cộng giờ làm.
+            if (phanCongCa.TrangThai == "Đã hủy" ||
+                phanCongCa.TrangThai == "Nghỉ")
+            {
+                return;
+            }
+
+            // 5. Chỉ cho hoàn thành sau giờ kết thúc ca.
+            if (phanCongCa.TrangThai == "Hoàn thành")
+            {
+                var shift = await _context.CaLams
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(x =>
+                        x.MaCa == phanCongCa.MaCa);
+
+                if (shift == null ||
+                    shift.GioBatDau == shift.GioKetThuc)
+                {
+                    ModelState.AddModelError(
+                        "",
+                        "Ca làm không hợp lệ.");
+
+                    return;
+                }
+
+                var interval = ShiftTimeCalculator.CreateInterval(
+                    phanCongCa.NgayLam,
+                    shift.GioBatDau,
+                    shift.GioKetThuc);
+
+                if (ShiftSchedulingService.VietnamNow < interval.End)
+                {
+                    ModelState.AddModelError(
+                        "",
+                        "Chưa đến giờ kết thúc ca nên chưa thể đánh dấu hoàn thành.");
+
+                    return;
+                }
+            }
+
+            // 6. Dùng chung bộ kiểm tra với chức năng tự động duyệt.
+            // Kiểm tra:
+            // - Nhân viên và ca làm có hợp lệ không.
+            // - Có trùng phân công hoặc chồng giờ không.
+            // - Ca còn chỗ không.
+            // - Có vượt giới hạn giờ làm không.
+            // - Có đáp ứng khoảng nghỉ giữa ca không.
+            var result = await _scheduling.CheckAsync(
+                phanCongCa.MaNhanVien,
+                phanCongCa.MaCa,
+                phanCongCa.NgayLam,
+                ignoreAssignmentId: currentId,
+                checkRegistration: false,
+                checkDeadline: !currentId.HasValue || changedTarget);
+
+            if (result.Decision != ShiftDecision.Approved)
+            {
+                ModelState.AddModelError("", result.Message);
+            }
+        }
+
+        // Nạp dữ liệu cho các ô chọn trên form.
+        private async Task LoadDropdowns(
+            int? selectedNhanVien = null,
+            int? selectedCa = null)
+        {
+            var nhanViens = await _context.NhanViens
+                .Where(x => x.TrangThai != "Nghỉ việc")
+                .OrderBy(x => x.HoTen)
+                .ToListAsync();
+
+            var nhanVienData = nhanViens
+                .Select(x => new
+                {
+                    x.MaNhanVien,
+                    HienThi = x.MaNhanVienCode + " - " + x.HoTen
+                })
+                .ToList();
+
+            ViewBag.MaNhanVien = new SelectList(
+                nhanVienData,
+                "MaNhanVien",
+                "HienThi",
+                selectedNhanVien);
+
+            var caLams = await _context.CaLams
+                .Where(x => x.TrangThai == "Hoạt động")
+                .OrderBy(x => x.GioBatDau)
+                .ToListAsync();
+
+            var caLamData = caLams
+                .Select(x => new
+                {
+                    x.MaCa,
+                    HienThi = x.MaCaCode + " - " + x.TenCa
+                })
+                .ToList();
+
+            ViewBag.MaCa = new SelectList(
+                caLamData,
+                "MaCa",
+                "HienThi",
+                selectedCa);
+
+            ViewBag.TrangThaiList = new SelectList(
+                new List<string>
+                {
+                    "Đã phân công",
+                    "Đổi ca",
+                    "Nghỉ",
+                    "Đã hủy",
+                    "Hoàn thành"
+                });
         }
     }
 }

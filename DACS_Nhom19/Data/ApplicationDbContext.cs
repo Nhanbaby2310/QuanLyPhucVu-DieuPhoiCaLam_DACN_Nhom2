@@ -64,8 +64,12 @@ public partial class ApplicationDbContext : DbContext
 
             entity.ToTable("DangKyCa");
 
-            entity.HasIndex(e => new { e.MaNhanVien, e.MaCa, e.NgayLam }, "UX_DangKyCa_NhanVien_Ca_Ngay")
-                .IsUnique();
+            entity.HasIndex(
+                 e => new { e.MaNhanVien, e.MaCa, e.NgayLam },
+                 "UX_DangKyCa_NhanVien_Ca_Ngay")
+            .IsUnique()
+            .HasFilter(
+                "[TrangThai] <> N'Từ chối' AND [TrangThai] <> N'Đã hủy'");
 
             entity.Property(e => e.GhiChu).HasMaxLength(255);
             entity.Property(e => e.NgayDangKy).HasColumnType("datetime2");
@@ -144,7 +148,12 @@ public partial class ApplicationDbContext : DbContext
 
             entity.HasIndex(e => new { e.NgayLam, e.MaCa }, "IX_PhanCongCa_NgayLam_MaCa");
 
-            entity.HasIndex(e => new { e.MaNhanVien, e.MaCa, e.NgayLam }, "UX_PhanCongCa_NhanVien_Ca_Ngay").IsUnique();
+            entity.HasIndex(
+                   e => new { e.MaNhanVien, e.MaCa, e.NgayLam },
+                   "UX_PhanCongCa_NhanVien_Ca_Ngay")
+            .IsUnique()
+            .HasFilter(
+                  "[TrangThai] <> N'Đã hủy' AND [TrangThai] <> N'Nghỉ'");
 
             entity.Property(e => e.GhiChu).HasMaxLength(255);
             entity.Property(e => e.NgayTao).HasDefaultValueSql("(sysdatetime())");

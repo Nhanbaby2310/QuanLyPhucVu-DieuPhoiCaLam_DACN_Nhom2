@@ -1,11 +1,30 @@
 ﻿using DACS_Nhom19.Data;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
+using DACS_Nhom19.Options;
+using DACS_Nhom19.Services.Scheduling;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services
+    .AddOptions<ShiftApprovalOptions>()
+    .Bind(builder.Configuration.GetSection(
+        ShiftApprovalOptions.SectionName))
+    .Validate(
+        options =>
+            options.MaxHoursPerDay > 0
+            && options.MaxHoursPerWeek > 0
+            && options.MinimumRestHours >= 0
+            && options.RegistrationLeadMinutes >= 0,
+        "Các ngưỡng kiểm tra đăng ký ca chưa hợp lệ.")
+    .ValidateOnStart();
+
+builder.Services.AddScoped<ShiftApprovalEvaluator>();
 
 // Add services to the container.
-builder.Services.AddControllersWithViews();
+builder.Services.AddControllersWithViews(options =>
+{
+    options.Filters.AddService<SchedulingWriteFilter>();
+});
 
 // DbContext
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
@@ -21,6 +40,24 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     });
 
 builder.Services.AddAuthorization();
+
+builder.Services
+    .AddOptions<ShiftApprovalOptions>()
+    .Bind(builder.Configuration.GetSection(
+        ShiftApprovalOptions.SectionName))
+    .Validate(
+        options =>
+            options.MaxHoursPerDay > 0 &&
+            options.MaxHoursPerWeek > 0 &&
+            options.MinimumRestHours >= 0 &&
+            options.RegistrationLeadMinutes >= 0,
+        "Cấu hình giới hạn đăng ký ca không hợp lệ.")
+    .ValidateOnStart();
+
+builder.Services.AddScoped<ShiftApprovalEvaluator>();
+builder.Services.AddScoped<ShiftSchedulingService>();
+builder.Services.AddScoped<SchedulingWriteFilter>();
+
 
 var app = builder.Build();
 

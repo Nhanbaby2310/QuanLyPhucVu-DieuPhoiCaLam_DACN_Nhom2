@@ -233,40 +233,115 @@ namespace DACS_Nhom19.Controllers
         // 10. KIỂM TRA DỮ LIỆU ĐẦU VÀO
         // Dùng cho Create và Edit
         // =========================================
-        private async Task ValidateCaLam(CaLam caLam, int? currentId = null)
+        private async Task ValidateCaLam(
+    CaLam caLam,
+    int? currentId = null)
         {
-            // Không cho trùng mã ca
-            if (await _context.CaLams.AnyAsync(x =>
-                x.MaCaCode == caLam.MaCaCode &&
-                x.MaCa != currentId))
+            // Kiểm tra mã ca trùng.
+            bool duplicateCode = await _context.CaLams
+                .AnyAsync(x =>
+                    x.MaCaCode == caLam.MaCaCode &&
+                    x.MaCa != currentId);
+
+            if (duplicateCode)
             {
-                ModelState.AddModelError("MaCaCode", "Mã ca đã tồn tại.");
+                ModelState.AddModelError(
+                    nameof(caLam.MaCaCode),
+                    "Mã ca đã tồn tại.");
             }
 
-            // Không cho trùng tên ca
-            if (await _context.CaLams.AnyAsync(x =>
-                x.TenCa == caLam.TenCa &&
-                x.MaCa != currentId))
+            // Kiểm tra tên ca trùng.
+            bool duplicateName = await _context.CaLams
+                .AnyAsync(x =>
+                    x.TenCa == caLam.TenCa &&
+                    x.MaCa != currentId);
+
+            if (duplicateName)
             {
-                ModelState.AddModelError("TenCa", "Tên ca đã tồn tại.");
+                ModelState.AddModelError(
+                    nameof(caLam.TenCa),
+                    "Tên ca đã tồn tại.");
             }
 
-            // Giờ kết thúc phải lớn hơn giờ bắt đầu
+            // Giữ quy tắc ca trong cùng ngày của database hiện tại.
             if (caLam.GioKetThuc <= caLam.GioBatDau)
             {
-                ModelState.AddModelError("GioKetThuc", "Giờ kết thúc phải lớn hơn giờ bắt đầu.");
+                ModelState.AddModelError(
+                    nameof(caLam.GioKetThuc),
+                    "Giờ kết thúc phải lớn hơn giờ bắt đầu.");
             }
 
-            // Số lượng tối thiểu phải >= 1
             if (caLam.SoLuongNhanVienToiThieu < 1)
             {
-                ModelState.AddModelError("SoLuongNhanVienToiThieu", "Số lượng tối thiểu phải >= 1.");
+                ModelState.AddModelError(
+                    nameof(caLam.SoLuongNhanVienToiThieu),
+                    "Số lượng tối thiểu phải lớn hơn hoặc bằng 1.");
             }
 
-            // Số lượng tối đa phải >= số lượng tối thiểu
-            if (caLam.SoLuongNhanVienToiDa < caLam.SoLuongNhanVienToiThieu)
+            if (caLam.SoLuongNhanVienToiDa <
+                caLam.SoLuongNhanVienToiThieu)
             {
-                ModelState.AddModelError("SoLuongNhanVienToiDa", "Số lượng tối đa phải lớn hơn hoặc bằng số lượng tối thiểu.");
+                ModelState.AddModelError(
+                    nameof(caLam.SoLuongNhanVienToiDa),
+                    "Số lượng tối đa phải lớn hơn hoặc bằng số lượng tối thiểu.");
+            }
+
+            // Các kiểm tra dưới đây chỉ áp dụng khi sửa ca đã tồn tại.
+            if (!currentId.HasValue)
+                return;
+
+            var original = await _context.CaLams
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x =>
+                    x.MaCa == currentId.Value);
+
+            if (original == null)
+            {
+                ModelState.AddModelError(
+                    "",
+                    "Ca làm không còn tồn tại.");
+
+                return;
+            }
+
+            bool changedTime =
+                original.GioBatDau != caLam.GioBatDau ||
+                original.GioKetThuc != caLam.GioKetThuc;
+
+            bool hasAssignments = await _context.PhanCongCas
+                .AnyAsync(x => x.MaCa == currentId.Value);
+
+            bool hasRegistrations = await _context.DangKyCas
+                .AnyAsync(x => x.MaCa == currentId.Value);
+
+            if (changedTime && (hasAssignments || hasRegistrations))
+            {
+                ModelState.AddModelError(
+                    "",
+                    "Ca đã có đăng ký hoặc phân công. " +
+                    "Hãy tạo ca mới nếu muốn thay đổi giờ làm.");
+            }
+
+            // Kiểm tra giới hạn số người theo từng ngày đã phân công.
+            var dailyCounts = await _context.PhanCongCas
+                .Where(x =>
+                    x.MaCa == currentId.Value &&
+                    x.TrangThai != "Đã hủy" &&
+                    x.TrangThai != "Nghỉ")
+                .GroupBy(x => x.NgayLam)
+                .Select(group => new
+                {
+                    Ngay = group.Key,
+                    SoNguoi = group.Count()
+                })
+                .ToListAsync();
+
+            if (dailyCounts.Any(x =>
+                x.SoNguoi > caLam.SoLuongNhanVienToiDa))
+            {
+                ModelState.AddModelError(
+                    nameof(caLam.SoLuongNhanVienToiDa),
+                    "Giới hạn mới thấp hơn số người đã được phân công.");
             }
         }
 

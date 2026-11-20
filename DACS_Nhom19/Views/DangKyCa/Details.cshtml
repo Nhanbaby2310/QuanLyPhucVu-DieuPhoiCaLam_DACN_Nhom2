@@ -47,6 +47,27 @@
                 <dt class="col-sm-3">Thời điểm duyệt</dt>
                 <dd class="col-sm-9">@(Model.NgayDuyet?.ToString("HH:mm dd/MM/yyyy") ?? "-")</dd>
             }
+            <dt class="col-sm-3">Cách xử lý</dt>
+            <dd class="col-sm-9">
+                @if (Model.TuDongDuyet)
+                {
+                    <span>Hệ thống tự động</span>
+                }
+                else if (Model.NguoiDuyet != null)
+                {
+                    <span>Quản lý</span>
+                }
+                else
+                {
+                    <span>Chưa ghi nhận người duyệt</span>
+                }
+            </dd>
+
+            <dt class="col-sm-3">Kết quả xử lý</dt>
+            <dd class="col-sm-9">
+                @(Model.KetQuaXuLy ?? "Chưa có")
+            </dd>
+
         </dl>
     </div>
 </div>
