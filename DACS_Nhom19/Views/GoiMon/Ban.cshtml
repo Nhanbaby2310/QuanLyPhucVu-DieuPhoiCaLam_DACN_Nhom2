@@ -1,0 +1,37 @@
+@model BanAn
+@{ ViewData["Title"] = Model.TenBan; var luot = (LuotPhucVu?)ViewBag.Luot; var monAn = (List<MonAn>)ViewBag.MonAn; }
+<div class="d-flex justify-content-between align-items-center mb-3"><div><h2>@Model.TenBan</h2><div>@Model.KhuVuc · @(luot == null ? "Trống" : "Đang phục vụ")</div></div><a asp-controller="BanAn" asp-action="Index" class="btn btn-outline-secondary">Danh sách bàn</a></div>
+@if (luot == null) { <div class="alert alert-info">Bàn chưa có lượt phục vụ đang mở.</div> }
+else
+{
+    <div class="row g-4"><div class="col-lg-5"><div class="card card-body"><h4>Gửi món tới bếp</h4>
+        <form asp-action="GuiMon" asp-route-id="@Model.MaBan" method="post">
+            <label for="MaMon">Món</label><select name="MaMon" id="MaMon" class="form-select mb-2" required>
+                @foreach (var mon in monAn.Where(x => x.TrangThai == "Còn bán")) { <option value="@mon.MaMon">@mon.TenMon — @mon.DonGia.ToString("N0") ₫</option> }
+            </select>
+            @if (monAn.Any(x => x.TrangThai == "Tạm hết")) { <p class="text-danger">Tạm hết: @string.Join(", ", monAn.Where(x => x.TrangThai == "Tạm hết").Select(x => x.TenMon))</p> }
+            <label for="SoLuong">Số lượng</label><input type="number" name="SoLuong" id="SoLuong" min="1" max="99" value="1" class="form-control mb-2" required />
+            <label for="GhiChu">Ghi chú cho bếp</label><input name="GhiChu" id="GhiChu" maxlength="255" class="form-control mb-3" />
+            <button class="btn btn-primary" disabled="@(!monAn.Any(x => x.TrangThai == "Còn bán"))">Gửi bếp</button>
+        </form>
+    </div></div><div class="col-lg-7"><div class="card card-body"><h4>Các món đã gọi</h4>
+        <div class="table-responsive"><table class="table"><thead><tr><th>Món</th><th>SL</th><th>Trạng thái</th><th></th></tr></thead><tbody>
+        @foreach (var phieu in luot.PhieuGoiMons.OrderByDescending(x => x.GioGui))
+        {
+            @foreach (var item in phieu.ChiTietGoiMons)
+            {
+                <tr><td>@item.MonAn.TenMon<br /><small>@item.GhiChu</small>@if (item.LyDoTuChoi != null) { <div class="text-danger">@item.LyDoTuChoi</div> }</td><td>@item.SoLuong</td><td>@item.TrangThai</td><td>
+                @if (item.TrangThai == "Sẵn sàng") { <form asp-action="DaPhucVu" asp-route-id="@item.MaChiTiet" method="post"><button class="btn btn-sm btn-success">Đã phục vụ</button></form> }
+                </td></tr>
+            }
+        }
+        </tbody></table></div>
+        <form asp-controller="BanAn" asp-action="DongBan" asp-route-id="@Model.MaBan" method="post"><button class="btn btn-outline-danger">Đóng bàn</button></form>
+    </div></div></div>
+}
+<script>
+    // Trạng thái món được cập nhật mà không cần quay lại trang bàn.
+    setInterval(() => {
+        if (document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'SELECT') location.reload();
+    }, 15000);
+</script>

@@ -1,0 +1,29 @@
+@model IEnumerable<BanAn>
+@{ ViewData["Title"] = "Bàn ăn"; }
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2>Bàn ăn</h2>
+    @if (User.IsInRole("Admin") || User.IsInRole("Quản lý")) { <a class="btn btn-primary" asp-action="Create">Thêm bàn</a> }
+</div>
+<div class="row g-3">
+@foreach (var ban in Model)
+{
+    <div class="col-md-4 col-xl-3"><div class="card h-100"><div class="card-body">
+        <h4>@ban.TenBan</h4><div>@ban.KhuVuc · @ban.SoCho chỗ</div>
+        <span class="badge bg-secondary my-2">@ban.TrangThai</span>
+        @if (ban.TrangThai == "Trống")
+        {
+            <form asp-action="MoBan" asp-route-id="@ban.MaBan" method="post"><button class="btn btn-success w-100">Mở bàn</button></form>
+        }
+        else if (ban.TrangThai == "Đang phục vụ")
+        {
+            <a class="btn btn-primary w-100" asp-controller="GoiMon" asp-action="Ban" asp-route-id="@ban.MaBan">Xem và gọi món</a>
+        }
+        else if (ban.TrangThai == "Cần dọn")
+        {
+            <form asp-action="DaDon" asp-route-id="@ban.MaBan" method="post"><button class="btn btn-outline-primary w-100">Đã dọn xong</button></form>
+        }
+        @if ((User.IsInRole("Admin") || User.IsInRole("Quản lý")) && (ban.TrangThai == "Trống" || ban.TrangThai == "Ngưng sử dụng"))
+        { <a class="btn btn-sm btn-outline-secondary mt-2" asp-action="Edit" asp-route-id="@ban.MaBan">Sửa bàn</a> }
+    </div></div></div>
+}
+</div>

@@ -3,8 +3,12 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
 using DACS_Nhom19.Options;
 using DACS_Nhom19.Services.Scheduling;
+using Microsoft.AspNetCore.DataProtection;
 
 var builder = WebApplication.CreateBuilder(args);
+var keyDirectory = Path.Combine(builder.Environment.ContentRootPath, "App_Data", "keys");
+Directory.CreateDirectory(keyDirectory);
+builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
 builder.Services
     .AddOptions<ShiftApprovalOptions>()
     .Bind(builder.Configuration.GetSection(
@@ -28,7 +32,12 @@ builder.Services.AddControllersWithViews(options =>
 
 // DbContext
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+{
+    if (builder.Configuration.GetValue<bool>("DiningDemo"))
+        options.UseSqlite($"Data Source={Path.Combine(builder.Environment.ContentRootPath, "App_Data", "dining-demo.db")}");
+    else
+        options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"));
+});
 
 // Cookie Authentication
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -60,6 +69,12 @@ builder.Services.AddScoped<SchedulingWriteFilter>();
 
 
 var app = builder.Build();
+
+if (app.Configuration.GetValue<bool>("DiningDemo"))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    await DiningDemoSeeder.SeedAsync(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+}
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())

@@ -1,0 +1,25 @@
+@model IEnumerable<ChiTietGoiMon>
+@{ ViewData["Title"] = "Màn hình bếp"; }
+<div class="d-flex justify-content-between align-items-center mb-3"><h2>Màn hình bếp</h2><div><a asp-controller="MonAn" asp-action="Index" class="btn btn-outline-primary">Tình trạng món</a> <button type="button" class="btn btn-outline-secondary" onclick="location.reload()">Làm mới</button></div></div>
+<div class="row g-3">
+@foreach (var item in Model.Where(x => x.TrangThai is "Mới nhận" or "Đang làm" or "Sẵn sàng").OrderBy(x => x.PhieuGoiMon.GioGui))
+{
+    <div class="col-md-6 col-xl-4"><div class="card h-100"><div class="card-body">
+        <div class="d-flex justify-content-between"><strong>@item.PhieuGoiMon.LuotPhucVu.BanAn.TenBan</strong><small>@item.PhieuGoiMon.GioGui.ToString("HH:mm")</small></div>
+        <h4 class="mt-2">@item.SoLuong × @item.MonAn.TenMon</h4><p>@item.GhiChu</p><span class="badge bg-secondary">@item.TrangThai</span>
+        @if (item.TrangThai == "Mới nhận" || item.TrangThai == "Đang làm")
+        {
+            <div class="mt-3 d-flex gap-2">
+                <form asp-action="ChuyenTrangThai" asp-route-id="@item.MaChiTiet" method="post"><input type="hidden" name="trangThai" value="@(item.TrangThai == "Mới nhận" ? "Đang làm" : "Sẵn sàng")" /><button class="btn btn-success">@(item.TrangThai == "Mới nhận" ? "Bắt đầu làm" : "Xong món")</button></form>
+            </div>
+            <form asp-action="ChuyenTrangThai" asp-route-id="@item.MaChiTiet" method="post" class="mt-2"><input type="hidden" name="trangThai" value="Không thể làm" /><input name="lyDo" maxlength="255" required placeholder="Lý do không thể làm" class="form-control mb-2" /><button class="btn btn-outline-danger">Báo không thể làm</button></form>
+        }
+    </div></div></div>
+}
+</div>
+<script>
+    // Cập nhật đơn mới khi bếp không nhập lý do từ chối.
+    setInterval(() => {
+        if (document.activeElement?.tagName !== 'INPUT') location.reload();
+    }, 15000);
+</script>

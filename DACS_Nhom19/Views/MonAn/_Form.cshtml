@@ -1,0 +1,7 @@
+@model MonAn
+<div asp-validation-summary="ModelOnly" class="text-danger"></div>
+<label asp-for="TenMon">Tên món</label><input asp-for="TenMon" class="form-control mb-2" /><span asp-validation-for="TenMon" class="text-danger"></span>
+<label asp-for="NhomMon">Nhóm món</label><input asp-for="NhomMon" class="form-control mb-2" /><span asp-validation-for="NhomMon" class="text-danger"></span>
+<label asp-for="DonGia">Đơn giá (₫)</label><input asp-for="DonGia" type="number" min="0" step="1000" class="form-control mb-2" /><span asp-validation-for="DonGia" class="text-danger"></span>
+<label asp-for="TrangThai">Trạng thái</label><select asp-for="TrangThai" class="form-select mb-3"><option>Còn bán</option><option>Tạm hết</option><option>Ngừng bán</option></select>
+<button class="btn btn-primary">Lưu</button>

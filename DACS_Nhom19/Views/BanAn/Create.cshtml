@@ -1,0 +1,11 @@
+@model BanAn
+@{ ViewData["Title"] = "Thêm bàn"; }
+<h2>Thêm bàn</h2>
+<form method="post" class="card card-body" style="max-width:500px">
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+    <label asp-for="TenBan">Tên bàn</label><input asp-for="TenBan" class="form-control mb-2" /><span asp-validation-for="TenBan" class="text-danger"></span>
+    <label asp-for="KhuVuc">Khu vực</label><input asp-for="KhuVuc" class="form-control mb-2" /><span asp-validation-for="KhuVuc" class="text-danger"></span>
+    <label asp-for="SoCho">Số chỗ</label><input asp-for="SoCho" class="form-control mb-2" /><span asp-validation-for="SoCho" class="text-danger"></span>
+    <div class="form-check mb-3"><input asp-for="NgungSuDung" class="form-check-input" /><label asp-for="NgungSuDung" class="form-check-label">Ngưng sử dụng</label></div>
+    <button class="btn btn-primary">Lưu</button>
+</form>

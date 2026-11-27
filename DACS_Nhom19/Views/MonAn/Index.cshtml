@@ -1,0 +1,17 @@
+@model IEnumerable<MonAn>
+@{ ViewData["Title"] = "Thực đơn"; }
+<div class="d-flex justify-content-between align-items-center mb-3"><h2>Thực đơn</h2>
+@if (User.IsInRole("Admin") || User.IsInRole("Quản lý")) { <a class="btn btn-primary" asp-action="Create">Thêm món</a> }
+</div>
+<div class="table-responsive"><table class="table table-striped align-middle"><thead><tr><th>Món</th><th>Nhóm</th><th>Giá</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
+@foreach (var mon in Model)
+{
+    <tr><td>@mon.TenMon</td><td>@mon.NhomMon</td><td>@mon.DonGia.ToString("N0") ₫</td><td>@mon.TrangThai</td><td>
+        <div class="d-flex gap-2 flex-wrap">
+        @if (User.IsInRole("Admin") || User.IsInRole("Quản lý")) { <a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@mon.MaMon">Sửa</a> }
+        @if (mon.TrangThai == "Còn bán") { <form asp-action="DoiTrangThai" asp-route-id="@mon.MaMon" method="post"><input type="hidden" name="trangThai" value="Tạm hết" /><button class="btn btn-sm btn-warning">Báo hết</button></form> }
+        else if (mon.TrangThai == "Tạm hết") { <form asp-action="DoiTrangThai" asp-route-id="@mon.MaMon" method="post"><input type="hidden" name="trangThai" value="Còn bán" /><button class="btn btn-sm btn-success">Bán lại</button></form> }
+        </div>
+    </td></tr>
+}
+</tbody></table></div>

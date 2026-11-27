@@ -25,7 +25,11 @@ public partial class CaLam
 
     public string? GhiChu { get; set; }
 
-    public decimal? SoGio { get; set; }
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public decimal? SoGio => GioKetThuc > GioBatDau
+        ? Math.Round((decimal)(GioKetThuc.ToTimeSpan() - GioBatDau.ToTimeSpan()).TotalMinutes / 60m, 2,
+            MidpointRounding.AwayFromZero)
+        : null;
 
     public virtual ICollection<PhanCongCa> PhanCongCas { get; set; } = new List<PhanCongCa>();
 }

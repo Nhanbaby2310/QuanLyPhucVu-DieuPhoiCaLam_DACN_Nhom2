@@ -76,13 +76,29 @@
                         </li>
                     }
 
+                    @if (User.IsInRole("Admin") || User.IsInRole("Quản lý") || User.IsInRole("Nhân viên"))
+                    {
+                        <li class="nav-section">Phục vụ bàn</li>
+                        <li><a class="@NavClass("BanAn", "Index", "Create")" asp-controller="BanAn" asp-action="Index"><i class="bi bi-grid-3x3-gap"></i> Bàn ăn</a></li>
+                    }
+                    @if (User.IsInRole("Admin") || User.IsInRole("Quản lý") || User.IsInRole("Bếp"))
+                    {
+                        <li class="nav-section">Bếp</li>
+                        <li><a class="@NavClass("Bep")" asp-controller="Bep" asp-action="Index"><i class="bi bi-fire"></i> Món cần làm</a></li>
+                        <li><a class="@NavClass("MonAn")" asp-controller="MonAn" asp-action="Index"><i class="bi bi-journal-text"></i> Thực đơn</a></li>
+                    }
+                    @if (!User.IsInRole("Bếp"))
+                    {
                     <li class="nav-section">Đăng ký</li>
                     <li>
                         <a class="@NavClass("DangKyCa")" asp-controller="DangKyCa" asp-action="Index">
                             <i class="bi bi-pencil-square"></i> Đăng ký ca
                         </a>
                     </li>
+                    }
 
+                    @if (!User.IsInRole("Bếp"))
+                    {
                     <li class="nav-section">Báo cáo</li>
                     @if (User.IsInRole("Admin") || User.IsInRole("Quản lý"))
                     {
@@ -99,6 +115,7 @@
                                 <i class="bi bi-person-badge"></i> Thống kê của tôi
                             </a>
                         </li>
+                    }
                     }
 
                     @if (User.IsInRole("Admin"))

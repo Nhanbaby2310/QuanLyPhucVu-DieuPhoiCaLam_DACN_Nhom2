@@ -24,6 +24,9 @@ namespace DACS_Nhom19.Controllers
 
         public async Task<IActionResult> Index()
         {
+            if (User.IsInRole("Bếp"))
+                return RedirectToAction("Index", "Bep");
+
             // Nhân viên xem dashboard riêng
             if (User.IsInRole("Nhân viên"))
             {

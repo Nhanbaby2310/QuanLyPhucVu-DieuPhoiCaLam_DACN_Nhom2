@@ -28,11 +28,51 @@ public partial class ApplicationDbContext : DbContext
 
     public virtual DbSet<DangKyCa> DangKyCas { get; set; }
 
+    public DbSet<BanAn> BanAns => Set<BanAn>();
+    public DbSet<MonAn> MonAns => Set<MonAn>();
+    public DbSet<LuotPhucVu> LuotPhucVus => Set<LuotPhucVu>();
+    public DbSet<PhieuGoiMon> PhieuGoiMons => Set<PhieuGoiMon>();
+    public DbSet<ChiTietGoiMon> ChiTietGoiMons => Set<ChiTietGoiMon>();
+    public DbSet<LichSuMon> LichSuMons => Set<LichSuMon>();
+
     // Connection string được inject qua DI trong Program.cs (appsettings.json)
     // Không hardcode ở đây để dễ chạy trên máy khác.
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<BanAn>(e =>
+        {
+            e.HasKey(x => x.MaBan);
+            e.HasIndex(x => x.TenBan).IsUnique();
+        });
+        modelBuilder.Entity<MonAn>(e =>
+        {
+            e.HasKey(x => x.MaMon);
+            e.Property(x => x.DonGia).HasColumnType("decimal(12,2)");
+        });
+        modelBuilder.Entity<LuotPhucVu>(e =>
+        {
+            e.HasKey(x => x.MaLuot);
+            e.HasIndex(x => x.MaBan).IsUnique().HasFilter("[GioDong] IS NULL");
+            e.HasOne(x => x.BanAn).WithMany(x => x.LuotPhucVus).HasForeignKey(x => x.MaBan).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<PhieuGoiMon>(e =>
+        {
+            e.HasKey(x => x.MaPhieu);
+            e.HasOne(x => x.LuotPhucVu).WithMany(x => x.PhieuGoiMons).HasForeignKey(x => x.MaLuot).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<ChiTietGoiMon>(e =>
+        {
+            e.HasKey(x => x.MaChiTiet);
+            e.Property(x => x.DonGiaLucGoi).HasColumnType("decimal(12,2)");
+            e.HasOne(x => x.PhieuGoiMon).WithMany(x => x.ChiTietGoiMons).HasForeignKey(x => x.MaPhieu).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.MonAn).WithMany().HasForeignKey(x => x.MaMon).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<LichSuMon>(e =>
+        {
+            e.HasKey(x => x.MaLichSu);
+            e.HasOne(x => x.ChiTietGoiMon).WithMany(x => x.LichSuMons).HasForeignKey(x => x.MaChiTiet).OnDelete(DeleteBehavior.Restrict);
+        });
         modelBuilder.Entity<CaLam>(entity =>
         {
             entity.HasKey(e => e.MaCa).HasName("PK__CaLam__27258E7B09C521B0");
@@ -46,9 +86,6 @@ public partial class ApplicationDbContext : DbContext
             entity.Property(e => e.MaCaCode)
                 .HasMaxLength(20)
                 .IsUnicode(false);
-            entity.Property(e => e.SoGio)
-                .HasComputedColumnSql("(CONVERT([decimal](4,2),datediff(minute,[GioBatDau],[GioKetThuc])/(60.0)))", false)
-                .HasColumnType("decimal(4, 2)");
             entity.Property(e => e.SoLuongNhanVienToiDa).HasDefaultValue(1);
             entity.Property(e => e.SoLuongNhanVienToiThieu).HasDefaultValue(1);
             entity.Property(e => e.TenCa).HasMaxLength(50);
@@ -68,8 +105,9 @@ public partial class ApplicationDbContext : DbContext
                  e => new { e.MaNhanVien, e.MaCa, e.NgayLam },
                  "UX_DangKyCa_NhanVien_Ca_Ngay")
             .IsUnique()
-            .HasFilter(
-                "[TrangThai] <> N'Từ chối' AND [TrangThai] <> N'Đã hủy'");
+            .HasFilter(Database.IsSqlite()
+                ? "[TrangThai] <> 'Từ chối' AND [TrangThai] <> 'Đã hủy'"
+                : "[TrangThai] <> N'Từ chối' AND [TrangThai] <> N'Đã hủy'");
 
             entity.Property(e => e.GhiChu).HasMaxLength(255);
             entity.Property(e => e.NgayDangKy).HasColumnType("datetime2");
@@ -152,8 +190,9 @@ public partial class ApplicationDbContext : DbContext
                    e => new { e.MaNhanVien, e.MaCa, e.NgayLam },
                    "UX_PhanCongCa_NhanVien_Ca_Ngay")
             .IsUnique()
-            .HasFilter(
-                  "[TrangThai] <> N'Đã hủy' AND [TrangThai] <> N'Nghỉ'");
+            .HasFilter(Database.IsSqlite()
+                ? "[TrangThai] <> 'Đã hủy' AND [TrangThai] <> 'Nghỉ'"
+                : "[TrangThai] <> N'Đã hủy' AND [TrangThai] <> N'Nghỉ'");
 
             entity.Property(e => e.GhiChu).HasMaxLength(255);
             entity.Property(e => e.NgayTao).HasDefaultValueSql("(sysdatetime())");
