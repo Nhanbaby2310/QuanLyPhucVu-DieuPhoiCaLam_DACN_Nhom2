@@ -42,6 +42,35 @@
                 </a>
 
                 <ul class="sidebar-nav">
+                    @if (User.IsInRole("Admin") ||
+                                    User.IsInRole("Quản lý") ||
+                                    User.IsInRole("Nhân viên") ||
+                                    User.IsInRole("Bếp"))
+                    {
+                        <li class="nav-section">Chấm công</li>
+
+                        <li>
+                            <a class="@NavClass("ChamCong", "Index", "Quet")"
+                               asp-controller="ChamCong"
+                               asp-action="Index">
+                                <i class="bi bi-person-check"></i>
+                                Theo dõi chấm công
+                            </a>
+                        </li>
+
+                        @if (User.IsInRole("Admin") || User.IsInRole("Quản lý"))
+                        {
+                            <li>
+                                <a class="@NavClass("ChamCong", "ManHinhQr")"
+                                   asp-controller="ChamCong"
+                                   asp-action="ManHinhQr">
+                                    <i class="bi bi-qr-code"></i>
+                                    QR tại quầy
+                                </a>
+                            </li>
+                        }
+                    }
+
                     <li class="nav-section">Tổng quan</li>
                     <li>
                         <a class="@NavClass("Home", "Index")" asp-controller="Home" asp-action="Index">

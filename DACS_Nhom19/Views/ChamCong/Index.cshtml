@@ -1,0 +1,134 @@
+﻿@model List<DACS_Nhom19.Models.PhanCongCa>
+
+@{
+    ViewData["Title"] = "Theo dõi chấm công";
+    bool isManager = ViewBag.IsManager == true;
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2>Chấm công ca làm</h2>
+
+    @if (isManager)
+    {
+        <a asp-action="ManHinhQr"
+           class="btn btn-primary">
+            Mở QR tại quầy
+        </a>
+    }
+</div>
+
+<form method="get"
+      asp-action="Index"
+      class="d-flex gap-2 mb-3">
+    <input type="date"
+           name="ngay"
+           value="@ViewBag.Ngay"
+           class="form-control"
+           style="max-width: 220px;" />
+
+    <button type="submit" class="btn btn-outline-primary">
+        Xem
+    </button>
+</form>
+
+<p class="text-muted">
+    Giờ hiển thị theo Việt Nam.
+    Thiếu lượt quét chưa đồng nghĩa với vắng mặt.
+</p>
+
+<div class="table-responsive">
+    <table class="table table-bordered align-middle">
+        <thead>
+            <tr>
+                <th>Nhân viên</th>
+                <th>Ca</th>
+                <th>Vào</th>
+                <th>Ra</th>
+                <th>Giờ ghi nhận</th>
+                <th>Đủ ca</th>
+                <th>Kết quả</th>
+            </tr>
+        </thead>
+
+        <tbody>
+            @foreach (var item in Model)
+            {
+                var cc = item.ChamCong;
+
+                <tr>
+                    <td>@item.MaNhanVienNavigation.HoTen</td>
+
+                    <td>
+                        @item.MaCaNavigation.TenCa
+
+                        <div class="small text-muted">
+                            @item.MaCaNavigation.GioBatDau.ToString("HH:mm")
+                            –
+                            @item.MaCaNavigation.GioKetThuc.ToString("HH:mm")
+                        </div>
+                    </td>
+
+                    <td>
+                        @(cc?.GioVao?.ToString("dd/MM HH:mm:ss") ?? "—")
+                    </td>
+
+                    <td>
+                        @(cc?.GioRa?.ToString("dd/MM HH:mm:ss") ?? "—")
+                    </td>
+
+                    <td>
+                        @if (cc?.DaChot == true)
+                        {
+                            @((cc.GiayDuocGhiNhan / 3600m).ToString("0.###"))
+                        }
+                        else
+                        {
+                            <span>Chưa chốt</span>
+                        }
+                </td>
+
+                <td>
+                    @(cc?.DaChot == true
+                                        ? (cc.DuCa ? "Có" : "Không")
+                                        : "—")
+                                          </td>
+
+                <td>
+                    @(cc?.KetQua
+                                        ?? (item.TrangThai == "Hoàn thành"
+                                        ? "Dữ liệu hoàn thành thủ công trước đây"
+                                        : item.TrangThai))
+                </td>
+            </tr>
+                        }
+
+            @if (Model.Count == 0)
+            {
+                <tr>
+                    <td colspan="7" class="text-center text-muted">
+                        Không có phân công trong ngày này.
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<p class="small text-muted">
+    Trang tự tải lại sau 30 giây khi bạn không nhập liệu.
+</p>
+
+@section Scripts {
+    <script>
+        setInterval(() => {
+            const tag = document.activeElement?.tagName;
+
+            if (!document.hidden &&
+                tag !== "INPUT" &&
+                tag !== "SELECT" &&
+                tag !== "TEXTAREA") {
+                location.reload();
+            }
+        }, 30000);
+    </script>
+}

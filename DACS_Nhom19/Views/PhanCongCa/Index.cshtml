@@ -89,7 +89,12 @@
                         <td class="small text-muted">
                             @item.MaCaNavigation.GioBatDau.ToString("HH:mm") - @item.MaCaNavigation.GioKetThuc.ToString("HH:mm")
                         </td>
-                        <td><span class="badge @statusClass">@item.TrangThai</span></td>
+                        <td><span class="badge @statusClass">@item.TrangThai</span>
+                            @if (item.ChamCong != null)
+                            {
+                                <div class="small text-muted mt-1">@item.ChamCong.KetQua</div>
+                            }
+                        </td>
                         <td class="small">@item.GhiChu</td>
                         <td class="text-end">
                             <div class="action-group">
@@ -97,7 +102,12 @@
                                     <i class="bi bi-eye"></i>
                                 </a>
 
-                                @if (User.IsInRole("Admin") || User.IsInRole("Quản lý"))
+                                <a asp-controller="ChamCong" asp-action="Index"
+                                   asp-route-ngay="@item.NgayLam.ToString("yyyy-MM-dd")"
+                                   class="btn btn-sm btn-outline-success" title="Xem chấm công">Chấm công</a>
+
+                                @if ((User.IsInRole("Admin") || User.IsInRole("Quản lý"))
+                                     && item.ChamCong == null && item.TrangThai != "Hoàn thành")
                                 {
                                     <a asp-action="Edit" asp-route-id="@item.MaPhanCong" class="btn btn-sm btn-outline-primary" title="Sửa">
                                         <i class="bi bi-pencil"></i>
@@ -105,13 +115,6 @@
 
                                     @if (item.TrangThai != "Hoàn thành" && item.TrangThai != "Đã hủy")
                                     {
-                                        <form method="post" asp-action="HoanThanh" asp-route-id="@item.MaPhanCong" class="d-inline">
-                                            @Html.AntiForgeryToken()
-                                            <button type="submit" class="btn btn-sm btn-success" title="Đánh dấu hoàn thành"
-                                                    onclick="return confirm('Đánh dấu phân công này là Hoàn thành?');">
-                                                <i class="bi bi-check2-all"></i>
-                                            </button>
-                                        </form>
                                         <form method="post" asp-action="Huy" asp-route-id="@item.MaPhanCong" class="d-inline">
                                             @Html.AntiForgeryToken()
                                             <button type="submit" class="btn btn-sm btn-outline-warning" title="Hủy ca"

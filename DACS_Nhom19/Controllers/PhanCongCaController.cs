@@ -34,6 +34,7 @@ namespace DACS_Nhom19.Controllers
             var query = _context.PhanCongCas
                 .Include(x => x.MaNhanVienNavigation)
                 .Include(x => x.MaCaNavigation)
+                .Include(x => x.ChamCong)
                 .AsQueryable();
 
 
@@ -93,6 +94,7 @@ namespace DACS_Nhom19.Controllers
             var phanCong = await _context.PhanCongCas
                 .Include(x => x.MaNhanVienNavigation)
                 .Include(x => x.MaCaNavigation)
+                .Include(x => x.ChamCong)
                 .Include(x => x.NguoiTaoNavigation)
                 .FirstOrDefaultAsync(x => x.MaPhanCong == id);
 
@@ -107,7 +109,7 @@ namespace DACS_Nhom19.Controllers
             await LoadDropdowns();
             return View(new PhanCongCa
             {
-                NgayLam = DateOnly.FromDateTime(DateTime.Today),
+                NgayLam = DateOnly.FromDateTime(DACS_Nhom19.Services.Attendance.AttendanceCalculator.VietnamNow),
                 TrangThai = "Đã phân công"
             });
         }
@@ -126,7 +128,7 @@ namespace DACS_Nhom19.Controllers
 
             if (ModelState.IsValid)
             {
-                phanCongCa.NgayTao = DateTime.Now;
+                phanCongCa.NgayTao = DACS_Nhom19.Services.Attendance.AttendanceCalculator.VietnamNow;
                 phanCongCa.NguoiTao = GetCurrentTaiKhoanId();
 
                 try
@@ -163,6 +165,12 @@ namespace DACS_Nhom19.Controllers
 
             var phanCongCa = await _context.PhanCongCas.FindAsync(id);
             if (phanCongCa == null) return NotFound();
+
+            if (await HasAttendanceAsync(phanCongCa.MaPhanCong))
+            {
+                TempData["Error"] = "Phân công đã có hồ sơ chấm công; không sửa, hủy hoặc xóa trực tiếp.";
+                return RedirectToAction(nameof(Index));
+            }
 
             await LoadDropdowns(phanCongCa.MaNhanVien, phanCongCa.MaCa);
             return View(phanCongCa);
@@ -210,9 +218,16 @@ namespace DACS_Nhom19.Controllers
             var phanCong = await _context.PhanCongCas
                 .Include(x => x.MaNhanVienNavigation)
                 .Include(x => x.MaCaNavigation)
+                .Include(x => x.ChamCong)
                 .FirstOrDefaultAsync(x => x.MaPhanCong == id);
 
             if (phanCong == null) return NotFound();
+
+            if (await HasAttendanceAsync(phanCong.MaPhanCong))
+            {
+                TempData["Error"] = "Phân công đã có hồ sơ chấm công; không sửa, hủy hoặc xóa trực tiếp.";
+                return RedirectToAction(nameof(Index));
+            }
 
             return View(phanCong);
         }
@@ -229,6 +244,12 @@ namespace DACS_Nhom19.Controllers
                 TempData["Error"] =
                     "Phân công không tồn tại.";
 
+                return RedirectToAction(nameof(Index));
+            }
+
+            if (await HasAttendanceAsync(id))
+            {
+                TempData["Error"] = "Phân công đã có hồ sơ chấm công; không xóa trực tiếp.";
                 return RedirectToAction(nameof(Index));
             }
 
@@ -269,56 +290,10 @@ namespace DACS_Nhom19.Controllers
         // =========================================
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> HoanThanh(int id)
+        public IActionResult HoanThanh(int id)
         {
-            var phanCong = await _context.PhanCongCas
-                .Include(x => x.MaCaNavigation)
-                .FirstOrDefaultAsync(x => x.MaPhanCong == id);
-
-            if (phanCong == null)
-                return NotFound();
-
-            if (phanCong.TrangThai == "Hoàn thành" ||
-                phanCong.TrangThai == "Đã hủy" ||
-                phanCong.TrangThai == "Nghỉ")
-            {
-                TempData["Error"] =
-                    "Phân công này không thể chuyển sang Hoàn thành.";
-
-                return RedirectToAction(nameof(Index));
-            }
-
-            var caLam = phanCong.MaCaNavigation;
-
-            if (caLam.GioBatDau == caLam.GioKetThuc)
-            {
-                TempData["Error"] =
-                    "Ca làm có giờ bắt đầu và kết thúc không hợp lệ.";
-
-                return RedirectToAction(nameof(Index));
-            }
-
-            var interval = ShiftTimeCalculator.CreateInterval(
-                phanCong.NgayLam,
-                caLam.GioBatDau,
-                caLam.GioKetThuc);
-
-            if (ShiftSchedulingService.VietnamNow < interval.End)
-            {
-                TempData["Error"] =
-                    "Chưa đến giờ kết thúc ca.";
-
-                return RedirectToAction(nameof(Index));
-            }
-
-            phanCong.TrangThai = "Hoàn thành";
-
-            await _context.SaveChangesAsync();
-
-            TempData["Success"] =
-                "Đã đánh dấu phân công hoàn thành.";
-
-            return RedirectToAction(nameof(Index));
+            TempData["Error"] = "Ca được chốt từ dữ liệu vào–ra. Hãy kiểm tra tại mục Chấm công.";
+            return RedirectToAction("Index", "ChamCong");
         }
 
         // =========================================
@@ -330,6 +305,12 @@ namespace DACS_Nhom19.Controllers
         {
             var phanCong = await _context.PhanCongCas.FindAsync(id);
             if (phanCong == null) return NotFound();
+
+            if (await HasAttendanceAsync(phanCong.MaPhanCong))
+            {
+                TempData["Error"] = "Phân công đã có hồ sơ chấm công; không sửa, hủy hoặc xóa trực tiếp.";
+                return RedirectToAction(nameof(Index));
+            }
 
             if (phanCong.TrangThai != "Hoàn thành" && phanCong.TrangThai != "Đã hủy")
             {
@@ -356,6 +337,7 @@ namespace DACS_Nhom19.Controllers
             var items = await _context.PhanCongCas
                 .Include(x => x.MaNhanVienNavigation)
                 .Include(x => x.MaCaNavigation)
+                .Include(x => x.ChamCong)
                 .Where(x => x.NgayLam >= startDate && x.NgayLam <= endDate)
                 .ToListAsync();
 
@@ -402,6 +384,9 @@ namespace DACS_Nhom19.Controllers
             return Json(events);
         }
 
+        private Task<bool> HasAttendanceAsync(int id) =>
+            _context.ChamCongCas.AnyAsync(x => x.MaPhanCong == id);
+
         private bool PhanCongCaExists(int id) => _context.PhanCongCas.Any(x => x.MaPhanCong == id);
 
         private int? GetCurrentTaiKhoanId()
@@ -419,6 +404,20 @@ namespace DACS_Nhom19.Controllers
             PhanCongCa phanCongCa,
             int? currentId = null)
         {
+            if (phanCongCa.TrangThai == "Hoàn thành")
+            {
+                ModelState.AddModelError(nameof(phanCongCa.TrangThai),
+                    "Trạng thái hoàn thành được hệ thống xác định từ chấm công.");
+                return;
+            }
+
+            if (currentId.HasValue && await HasAttendanceAsync(currentId.Value))
+            {
+                ModelState.AddModelError("",
+                    "Phân công đã có hồ sơ chấm công, không được đổi lịch trực tiếp.");
+                return;
+            }
+
             // 1. Kiểm tra trạng thái hợp lệ.
             var allowedStatuses = new[]
             {
@@ -643,8 +642,7 @@ namespace DACS_Nhom19.Controllers
                     "Đã phân công",
                     "Đổi ca",
                     "Nghỉ",
-                    "Đã hủy",
-                    "Hoàn thành"
+                    "Đã hủy"
                 });
         }
     }

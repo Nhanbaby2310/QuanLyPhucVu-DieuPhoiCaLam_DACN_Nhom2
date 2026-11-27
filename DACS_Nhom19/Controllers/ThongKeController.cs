@@ -1,4 +1,5 @@
-﻿using DACS_Nhom19.Data;
+﻿using DACS_Nhom19.Services.Attendance;
+using DACS_Nhom19.Data;
 using DACS_Nhom19.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -37,6 +38,7 @@ namespace DACS_Nhom19.Controllers
 
             var danhSachHoanThanh = await _context.PhanCongCas
                 .Include(x => x.MaCaNavigation)
+                .Include(x => x.ChamCong)
                 .Where(x => x.MaNhanVien == nhanVien.MaNhanVien
                             && x.TrangThai == "Hoàn thành"
                             && x.NgayLam >= from
@@ -45,8 +47,8 @@ namespace DACS_Nhom19.Controllers
                 .ThenBy(x => x.MaCaNavigation.GioBatDau)
                 .ToListAsync();
 
-            var tongSoCa = danhSachHoanThanh.Count;
-            var tongSoGio = danhSachHoanThanh.Sum(x => x.MaCaNavigation.SoGio ?? 0);
+            var tongSoCa = danhSachHoanThanh.Count(AttendanceCalculator.IsFullShift);
+            var tongSoGio = danhSachHoanThanh.Sum(AttendanceCalculator.RecognizedHours);
 
             var vm = new ThongKeCaNhanViewModel
             {
@@ -67,8 +69,8 @@ namespace DACS_Nhom19.Controllers
                     TenCa = x.MaCaNavigation.TenCa,
                     GioBatDau = x.MaCaNavigation.GioBatDau.ToString("HH:mm"),
                     GioKetThuc = x.MaCaNavigation.GioKetThuc.ToString("HH:mm"),
-                    SoGio = x.MaCaNavigation.SoGio ?? 0,
-                    TrangThai = x.TrangThai
+                    SoGio = AttendanceCalculator.RecognizedHours(x),
+                    TrangThai = x.ChamCong?.KetQua ?? x.TrangThai
                 }).ToList()
             };
 
@@ -89,6 +91,7 @@ namespace DACS_Nhom19.Controllers
 
             var phanCongHoanThanh = await _context.PhanCongCas
                 .Include(x => x.MaCaNavigation)
+                .Include(x => x.ChamCong)
                 .Where(x => x.TrangThai == "Hoàn thành"
                             && x.NgayLam >= from
                             && x.NgayLam <= to)
@@ -98,8 +101,8 @@ namespace DACS_Nhom19.Controllers
             {
                 var ds = phanCongHoanThanh.Where(x => x.MaNhanVien == nv.MaNhanVien).ToList();
 
-                int tongSoCa = ds.Count;
-                decimal tongSoGio = ds.Sum(x => x.MaCaNavigation.SoGio ?? 0);
+                int tongSoCa = ds.Count(AttendanceCalculator.IsFullShift);
+                decimal tongSoGio = ds.Sum(AttendanceCalculator.RecognizedHours);
 
                 return new ThongKeTongHopViewModel
                 {
@@ -150,7 +153,7 @@ namespace DACS_Nhom19.Controllers
                 return (f, t);
             }
 
-            var today = DateOnly.FromDateTime(DateTime.Today);
+            var today = DateOnly.FromDateTime(AttendanceCalculator.VietnamNow);
             int diffToMonday = ((int)today.DayOfWeek + 6) % 7; // Monday = 0
             var monday = today.AddDays(-diffToMonday);
             var sunday = monday.AddDays(6);

@@ -4,6 +4,11 @@
     var dat = Model.KetQua == "Đạt định mức";
 }
 
+<div class="alert alert-info small">
+    Số ca tính các ca đạt điều kiện đủ ca. Giờ ghi nhận gồm cả thời gian hợp lệ của ca thiếu thời lượng đã chốt.
+    Ca hoàn thành thủ công trước khi có chấm công vẫn được giữ theo thời lượng lịch cũ.
+</div>
+
 <div class="page-header">
     <div>
         <h2 class="page-title"><i class="bi bi-person-badge"></i> Thống kê của tôi</h2>
@@ -38,7 +43,7 @@
         <div class="stat-card bg-gd-1">
             <div class="stat-icon"><i class="bi bi-calendar-check-fill"></i></div>
             <div>
-                <div class="stat-label">Số ca hoàn thành</div>
+                <div class="stat-label">Số ca đủ điều kiện</div>
                 <div class="stat-value">@Model.TongSoCa<small class="fs-6 opacity-75"> / @Model.SoCaToiThieuTuan</small></div>
             </div>
         </div>
@@ -47,7 +52,7 @@
         <div class="stat-card bg-gd-2">
             <div class="stat-icon"><i class="bi bi-hourglass-top"></i></div>
             <div>
-                <div class="stat-label">Số giờ hoàn thành</div>
+                <div class="stat-label">Giờ được ghi nhận</div>
                 <div class="stat-value">@Model.TongSoGio.ToString("0.##")<small class="fs-6 opacity-75"> / @Model.SoGioToiThieuTuan</small></div>
             </div>
         </div>
@@ -65,7 +70,7 @@
 
 <div class="card">
     <div class="card-header">
-        <i class="bi bi-list-check"></i> Chi tiết các ca đã hoàn thành (@Model.DanhSachCa.Count ca)
+        <i class="bi bi-list-check"></i> Chi tiết các ca đã chốt (@Model.DanhSachCa.Count ca)
     </div>
     <div class="table-responsive">
         <table class="table mb-0 align-middle">

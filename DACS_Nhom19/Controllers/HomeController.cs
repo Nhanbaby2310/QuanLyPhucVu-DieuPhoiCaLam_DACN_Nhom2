@@ -1,4 +1,5 @@
-﻿using System.Diagnostics;
+﻿using DACS_Nhom19.Services.Attendance;
+using System.Diagnostics;
 using System.Security.Claims;
 using System.Text.Json;
 using DACS_Nhom19.Data;
@@ -41,7 +42,7 @@ namespace DACS_Nhom19.Controllers
         // ==========================================================
         private async Task<IActionResult> AdminDashboard()
         {
-            var homNay = DateOnly.FromDateTime(DateTime.Now);
+            var homNay = DateOnly.FromDateTime(AttendanceCalculator.VietnamNow);
             var (monday, sunday) = GetThisWeek();
 
             var model = new DashboardViewModel
@@ -57,7 +58,8 @@ namespace DACS_Nhom19.Controllers
 
             
             model.CaHoanThanhHomNay = await _context.PhanCongCas
-                 .CountAsync(x => x.TrangThai == "Hoàn thành" && x.NgayLam == homNay);
+                 .CountAsync(x => x.TrangThai == "Hoàn thành" && x.NgayLam == homNay
+                     && (x.ChamCong == null || (x.ChamCong.DaChot && x.ChamCong.DuCa)));
 
             model.CaTrongTuan = await _context.PhanCongCas
                .CountAsync(x => x.NgayLam >= monday && x.NgayLam <= sunday && x.TrangThai != "Đã hủy");
@@ -84,6 +86,7 @@ namespace DACS_Nhom19.Controllers
 
             var phanCongTrongTuan = await _context.PhanCongCas
                 .Include(x => x.MaCaNavigation)
+                .Include(x => x.ChamCong)
                 .Where(x => x.TrangThai == "Hoàn thành"
                          && x.NgayLam >= monday
                          && x.NgayLam <= sunday)
@@ -92,8 +95,8 @@ namespace DACS_Nhom19.Controllers
             foreach (var nv in nhanViens)
             {
                 var cua = phanCongTrongTuan.Where(x => x.MaNhanVien == nv.MaNhanVien).ToList();
-                int soCa = cua.Count;
-                decimal tongGio = cua.Sum(x => x.MaCaNavigation.SoGio ?? 0);
+                int soCa = cua.Count(AttendanceCalculator.IsFullShift);
+                decimal tongGio = cua.Sum(AttendanceCalculator.RecognizedHours);
                 bool chuaDat = soCa < nv.SoCaToiThieuTuan || tongGio < nv.SoGioToiThieuTuan;
 
                 if (chuaDat)
@@ -114,7 +117,7 @@ namespace DACS_Nhom19.Controllers
                 .Select(g => new
                 {
                     MaNhanVien = g.Key,
-                    SoCa = g.Count()
+                    SoCa = g.Count(AttendanceCalculator.IsFullShift)
                 })
                  .ToList();
 
@@ -155,10 +158,11 @@ namespace DACS_Nhom19.Controllers
             }
 
             var (monday, sunday) = GetThisWeek();
-            var today = DateOnly.FromDateTime(DateTime.Today);
+            var today = DateOnly.FromDateTime(AttendanceCalculator.VietnamNow);
 
             var phanCongTuan = await _context.PhanCongCas
                 .Include(x => x.MaCaNavigation)
+                .Include(x => x.ChamCong)
                 .Where(x => x.MaNhanVien == nhanVien.MaNhanVien
                          && x.NgayLam >= monday
                          && x.NgayLam <= sunday
@@ -167,6 +171,7 @@ namespace DACS_Nhom19.Controllers
 
             var caSapToi = await _context.PhanCongCas
                 .Include(x => x.MaCaNavigation)
+                .Include(x => x.ChamCong)
                 .Where(x => x.MaNhanVien == nhanVien.MaNhanVien
                          && x.NgayLam >= today
                          && x.TrangThai != "Đã hủy"
@@ -189,8 +194,8 @@ namespace DACS_Nhom19.Controllers
                 MaNhanVienCode = nhanVien.MaNhanVienCode,
                 TuNgay = monday,
                 DenNgay = sunday,
-                SoCaTrongTuan = phanCongTuan.Count,
-                TongGioTrongTuan = phanCongTuan.Sum(x => x.MaCaNavigation.SoGio ?? 0),
+                SoCaTrongTuan = phanCongTuan.Count(AttendanceCalculator.IsFullShift),
+                TongGioTrongTuan = phanCongTuan.Sum(AttendanceCalculator.RecognizedHours),
                 SoCaChoDuyet = await _context.DangKyCas.CountAsync(x =>
                     x.MaNhanVien == nhanVien.MaNhanVien && x.TrangThai == "Chờ duyệt"),
                 SoCaSapToi = caSapToi.Count,
@@ -213,7 +218,7 @@ namespace DACS_Nhom19.Controllers
 
         private static (DateOnly monday, DateOnly sunday) GetThisWeek()
         {
-            var today = DateOnly.FromDateTime(DateTime.Today);
+            var today = DateOnly.FromDateTime(AttendanceCalculator.VietnamNow);
             int diffToMonday = ((int)today.DayOfWeek + 6) % 7;
             var monday = today.AddDays(-diffToMonday);
             var sunday = monday.AddDays(6);

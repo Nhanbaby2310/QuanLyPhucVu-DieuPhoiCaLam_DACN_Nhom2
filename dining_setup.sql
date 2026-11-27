@@ -1,5 +1,13 @@
 -- Chạy một lần trên cơ sở dữ liệu DACN_Nhom2 hiện có.
 -- Không chạy lại Nhom19_DACS.sql để tránh ghi đè dữ liệu hiện tại.
+-- Required by filtered indexes, including when run through sqlcmd.
+SET QUOTED_IDENTIFIER ON;
+SET ANSI_NULLS ON;
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET ARITHABORT ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+SET NUMERIC_ROUNDABORT OFF;
 SET XACT_ABORT ON;
 BEGIN TRANSACTION;
 

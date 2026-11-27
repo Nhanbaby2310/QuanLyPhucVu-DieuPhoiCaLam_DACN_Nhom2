@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using DACS_Nhom19.Options;
 using DACS_Nhom19.Services.Scheduling;
 using Microsoft.AspNetCore.DataProtection;
+using DACS_Nhom19.Services.Attendance;
 
 var builder = WebApplication.CreateBuilder(args);
 var keyDirectory = Path.Combine(builder.Environment.ContentRootPath, "App_Data", "keys");
@@ -68,7 +69,41 @@ builder.Services.AddScoped<ShiftSchedulingService>();
 builder.Services.AddScoped<SchedulingWriteFilter>();
 
 
+builder.Services
+    .AddOptions<AttendanceOptions>()
+    .Bind(builder.Configuration.GetSection(
+        AttendanceOptions.SectionName))
+    .Validate(options =>
+        options.QrLifetimeSeconds >= 30 &&
+        options.QrLifetimeSeconds <= 300 &&
+        options.CheckInEarlyMinutes >= 0 &&
+        options.CheckOutLateMinutes >= 0 &&
+        options.FullShiftPercent > 0 &&
+        options.FullShiftPercent <= 100 &&
+        options.ReconcileIntervalSeconds >= 10,
+        "Cấu hình chấm công không hợp lệ.")
+    .Validate(options =>
+        string.IsNullOrWhiteSpace(options.PublicBaseUrl) ||
+        (
+            Uri.TryCreate(
+                options.PublicBaseUrl,
+                UriKind.Absolute,
+                out var uri) &&
+            (uri.Scheme == "http" || uri.Scheme == "https") &&
+            string.IsNullOrEmpty(uri.Query) &&
+            string.IsNullOrEmpty(uri.Fragment) &&
+            string.IsNullOrEmpty(uri.UserInfo) &&
+            uri.AbsolutePath == "/"
+        ),
+        "Attendance:PublicBaseUrl phải là địa chỉ gốc của website.")
+    .ValidateOnStart();
+
+builder.Services.AddScoped<AttendanceQrService>();
+builder.Services.AddScoped<AttendanceService>();
+builder.Services.AddHostedService<AttendanceWorker>();
+
 var app = builder.Build();
+
 
 if (app.Configuration.GetValue<bool>("DiningDemo"))
 {

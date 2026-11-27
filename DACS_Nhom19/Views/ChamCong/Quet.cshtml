@@ -1,0 +1,73 @@
+﻿@model DACS_Nhom19.ViewModels.AttendanceScanViewModel
+
+@{
+    ViewData["Title"] = "Xác nhận chấm công";
+}
+
+<div class="card mx-auto" style="max-width: 600px;">
+    <div class="card-body">
+        <h2>@Model.Loai ca</h2>
+
+        <p>
+            Tài khoản:
+            <strong>@User.Identity?.Name</strong>
+        </p>
+
+        <p class="text-muted">
+            Chọn phân công của bạn.
+            Giờ chấm công được ghi theo thời gian máy chủ.
+        </p>
+
+        @if (Model.PhanCongs.Count == 0)
+        {
+            <div class="alert alert-warning">
+                Không có phân công phù hợp để
+                @Model.Loai.ToLower() ca.
+                Hãy kiểm tra lịch hoặc loại QR đang quét.
+            </div>
+        }
+        else
+        {
+            <form asp-action="XacNhan" method="post">
+                @Html.AntiForgeryToken()
+
+                <input type="hidden"
+                       name="token"
+                       value="@Model.Token" />
+
+                <label for="maPhanCong" class="form-label">
+                    Ca làm
+                </label>
+
+                <select id="maPhanCong"
+                        name="maPhanCong"
+                        class="form-select mb-3"
+                        required>
+                    @foreach (var item in Model.PhanCongs)
+                    {
+                        <option value="@item.MaPhanCong">
+                            @item.NgayLam.ToString("dd/MM/yyyy")
+                            —
+                            @item.MaCaNavigation.TenCa
+                            (
+                            @item.MaCaNavigation.GioBatDau.ToString("HH:mm")
+                            –
+                            @item.MaCaNavigation.GioKetThuc.ToString("HH:mm")
+                            )
+                        </option>
+                    }
+                </select>
+
+                <button type="submit"
+                        class="btn btn-primary w-100">
+                    Xác nhận @Model.Loai.ToLower() ca
+                </button>
+            </form>
+        }
+
+        <a asp-action="Index"
+           class="btn btn-outline-secondary mt-3">
+            Xem chấm công của tôi
+        </a>
+    </div>
+</div>

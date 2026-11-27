@@ -3,6 +3,11 @@
     ViewData["Title"] = "Dashboard";
 }
 
+<div class="alert alert-info small">
+    Số ca tính các ca đạt điều kiện đủ ca. Giờ ghi nhận gồm cả thời gian hợp lệ của ca thiếu thời lượng đã chốt.
+    Ca hoàn thành thủ công trước khi có chấm công vẫn được giữ theo thời lượng lịch cũ.
+</div>
+
 <div class="page-header">
     <div>
         <h2 class="page-title"><i class="bi bi-speedometer2"></i> Dashboard quản lý</h2>
@@ -45,7 +50,7 @@
         <div class="stat-card bg-gd-4">
             <div class="stat-icon"><i class="bi bi-check2-circle"></i></div>
             <div>
-                <div class="stat-label">Hoàn thành hôm nay</div>
+                <div class="stat-label">Đủ ca hôm nay</div>
                 <div class="stat-value">@Model.CaHoanThanhHomNay</div>
             </div>
         </div>
@@ -56,7 +61,7 @@
     <div class="col-lg-7">
         <div class="card h-100">
             <div class="card-header d-flex justify-content-between align-items-center">
-                <span><i class="bi bi-bar-chart-fill"></i> Số ca hoàn thành theo nhân viên (tuần này)</span>
+                <span><i class="bi bi-bar-chart-fill"></i> Số ca đủ điều kiện theo nhân viên (tuần này)</span>
                 <a asp-controller="ThongKe" asp-action="TongHop" class="btn btn-sm btn-accent">
                     <i class="bi bi-arrow-right"></i> Chi tiết
                 </a>
@@ -174,7 +179,7 @@
         <div class="card h-100">
             <div class="card-header">
                 <i class="bi bi-exclamation-triangle-fill text-warning"></i>
-                Nhân viên chưa đạt định mức tuần
+                Tiến độ chưa đạt định mức tuần (tạm tính)
             </div>
             <div class="card-body p-0">
                 @if (!Model.NhanVienChuaDat.Any())
@@ -230,7 +235,7 @@
                 data: {
                     labels: labels,
                     datasets: [{
-                        label: 'Số ca hoàn thành',
+                        label: 'Số ca đủ điều kiện',
                         data: data,
                         backgroundColor: 'rgba(123, 31, 39, 0.85)',
                         borderColor: '#7b1f27',
