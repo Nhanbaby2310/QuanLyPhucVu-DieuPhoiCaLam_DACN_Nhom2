@@ -1,0 +1,63 @@
+@using DACS_Nhom19.Services.Attendance
+@model DACS_Nhom19.ViewModels.AttendanceAdjustmentViewModel
+@{
+    ViewData["Title"] = "Xét chuyên cần";
+    var cc = Model.ChamCong;
+    var assignment = cc.PhanCong;
+}
+
+<h2>Xét chuyên cần</h2>
+<div class="card mb-3">
+    <div class="card-body">
+        <p><strong>@assignment.MaNhanVienNavigation.HoTen</strong> — @assignment.MaNhanVienNavigation.MaNhanVienCode</p>
+        <p>@assignment.MaCaNavigation.TenCa, ngày @assignment.NgayLam.ToString("dd/MM/yyyy")
+            (@assignment.MaCaNavigation.GioBatDau.ToString("HH:mm") – @assignment.MaCaNavigation.GioKetThuc.ToString("HH:mm"))</p>
+        <p>Giờ vào thực tế: <strong>@(cc.GioVao?.ToString("dd/MM/yyyy HH:mm:ss") ?? "—")</strong>.
+            Đến sau giờ bắt đầu: <strong>@AttendanceCalculator.FormatDuration(cc.SoGiayDiTre ?? 0)</strong>.</p>
+        <p>Chuyên cần: <strong>@cc.TrangThaiChuyenCan</strong></p>
+        <p class="text-muted mb-0">Miễn vi phạm chuyên cần không thay đổi giờ quét, không tự bù thời gian thiếu
+            và không chuyển ca thiếu thời lượng thành ca đủ. Mọi điều chỉnh đều lưu người thực hiện, thời điểm và lý do.</p>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form asp-action="DieuChinhChuyenCan" asp-route-id="@cc.MaPhanCong" method="post">
+            <div asp-validation-summary="All" class="text-danger"></div>
+            <fieldset disabled="@(!cc.DiTre)">
+                <div class="form-check mb-3">
+                    <input asp-for="Form.MienViPhamChuyenCan" class="form-check-input" />
+                    <label asp-for="Form.MienViPhamChuyenCan" class="form-check-label">Miễn vi phạm chuyên cần cho ca này</label>
+                </div>
+                <label asp-for="Form.LyDo" class="form-label">Lý do điều chỉnh</label>
+                <textarea asp-for="Form.LyDo" class="form-control mb-2" rows="3" maxlength="255" required></textarea>
+                <span asp-validation-for="Form.LyDo" class="text-danger"></span>
+                <p class="small text-muted">Chọn ô để miễn; bỏ chọn để khôi phục vi phạm. Cả hai thao tác đều cần lý do.</p>
+                <button type="submit" class="btn btn-primary">Lưu quyết định</button>
+            </fieldset>
+        </form>
+    </div>
+</div>
+
+<h3 class="h5">Lịch sử điều chỉnh</h3>
+<div class="table-responsive">
+    <table class="table table-bordered">
+        <thead><tr><th>Thời điểm</th><th>Người thực hiện</th><th>Quyết định</th><th>Lý do</th></tr></thead>
+        <tbody>
+            @foreach (var entry in cc.DieuChinhChuyenCans.OrderByDescending(x => x.ThoiDiem).ThenByDescending(x => x.MaDieuChinh))
+            {
+                <tr>
+                    <td>@entry.ThoiDiem.ToString("dd/MM/yyyy HH:mm:ss")</td>
+                    <td>@entry.NguoiThucHien.HoTenHienThi</td>
+                    <td>@(entry.MienViPham ? "Miễn vi phạm" : "Khôi phục vi phạm")</td>
+                    <td>@entry.LyDo</td>
+                </tr>
+            }
+            @if (cc.DieuChinhChuyenCans.Count == 0)
+            {
+                <tr><td colspan="4" class="text-center text-muted">Chưa có điều chỉnh.</td></tr>
+            }
+        </tbody>
+    </table>
+</div>
+<a asp-action="Index" asp-route-ngay="@assignment.NgayLam.ToString("yyyy-MM-dd")" class="btn btn-outline-secondary">Quay lại chấm công</a>

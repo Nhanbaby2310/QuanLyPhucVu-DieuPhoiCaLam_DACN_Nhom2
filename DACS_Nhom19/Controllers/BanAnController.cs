@@ -4,6 +4,7 @@ using DACS_Nhom19.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using DACS_Nhom19.Services.Dining;
 
 namespace DACS_Nhom19.Controllers;
 
@@ -86,6 +87,7 @@ public class BanAnController : Controller
     public async Task<IActionResult> DongBan(int id)
     {
         await using var transaction = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        await DiningWriteLock.AcquireAsync(_db);
         var table = await _db.BanAns.FirstOrDefaultAsync(x => x.MaBan == id);
         var visit = await _db.LuotPhucVus.FirstOrDefaultAsync(x => x.MaBan == id && x.GioDong == null);
         if (table == null || visit == null) return NotFound();

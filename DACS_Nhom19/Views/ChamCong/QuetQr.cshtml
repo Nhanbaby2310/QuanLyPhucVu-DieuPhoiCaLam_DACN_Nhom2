@@ -1,0 +1,48 @@
+@model DACS_Nhom19.ViewModels.AttendanceScannerViewModel
+@{
+    ViewData["Title"] = "Quét QR chấm công";
+}
+<div class="card mx-auto" style="max-width: 720px;">
+    <div class="card-body">
+        <h2>Quét QR chấm công</h2>
+        @if (!Model.HasEmployee)
+        {
+            <div class="alert alert-warning">Tài khoản này chưa liên kết với nhân viên đang làm việc.
+                Hãy dùng tài khoản nhân viên để chấm công.</div>
+            @if (User.IsInRole("Admin") || User.IsInRole("Quản lý"))
+            {
+                <a asp-action="ManHinhQr" class="btn btn-primary">Mở QR vào / ra tại quầy</a>
+            }
+        }
+        else
+        {
+            <p><strong>@Model.HoTen</strong> — @Model.MaNhanVienCode</p>
+            <p>Quét mã <strong>Vào ca</strong> khi bắt đầu và mã <strong>Ra ca</strong> khi kết thúc.
+                Sau khi đọc mã, kiểm tra đúng ca rồi xác nhận. Mã cũ hết hạn sẽ không chấm công được.</p>
+            <div id="attendanceScanner" data-public-base="@Model.PublicBaseUrl">
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <button id="startQrCamera" type="button" class="btn btn-primary">Bật camera quét trực tiếp</button>
+                    <button id="stopQrCamera" type="button" class="btn btn-outline-secondary" hidden>Dừng camera</button>
+                    <label class="btn btn-outline-primary mb-0" for="qrPhoto">Chụp / chọn ảnh QR</label>
+                    <input id="qrPhoto" type="file" accept="image/*" capture="environment" class="visually-hidden" />
+                </div>
+                <p id="qrScannerStatus" class="alert alert-info" role="status" aria-live="polite">
+                    Chọn cách đọc mã QR đang hiển thị tại quầy.
+                </p>
+                <div id="qrCameraPanel" hidden>
+                    <video id="qrCameraVideo" class="w-100 rounded border" playsinline muted style="max-height: 480px;"></video>
+                    <p class="small text-muted mt-2">Đưa trọn mã QR vào khung hình, giữ máy ổn định.</p>
+                </div>
+                <canvas id="qrReaderCanvas" hidden></canvas>
+                <p class="small text-muted mb-0">Điện thoại có thể chụp mã QR để đọc ngay trong trang này.
+                    Máy tính có webcam có thể quét trực tiếp; nếu không có webcam, chọn ảnh QR còn hạn hoặc dùng điện thoại.
+                    Ảnh được đọc trên thiết bị, không gửi lên máy chủ.</p>
+            </div>
+        }
+        <a asp-action="Index" class="btn btn-link mt-3">Xem lịch sử chấm công</a>
+    </div>
+</div>
+@section Scripts {
+    <script src="~/lib/jsqr/jsQR.js" asp-append-version="true"></script>
+    <script src="~/js/attendance-scanner.js" asp-append-version="true"></script>
+}

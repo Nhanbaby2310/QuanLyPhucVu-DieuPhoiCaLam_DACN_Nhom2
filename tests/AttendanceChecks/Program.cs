@@ -56,6 +56,41 @@ foreach (var p in new[] { partial, legacy, missing })
 var options = new AttendanceOptions();
 var start = today.ToDateTime(new TimeOnly(10,0));
 var end = start.AddHours(4);
+var sixHourShift = new CaLam { MaCaCode = "SIXHOUR", TenCa = "Ca sáu giờ", LoaiCa = "Chuẩn",
+    TrangThai = "Hoạt động", GioBatDau = new(10,0), GioKetThuc = new(16,0),
+    SoLuongNhanVienToiThieu = 1, SoLuongNhanVienToiDa = 10 };
+PhanCongCa SixHourAssignment() => new() { MaNhanVienNavigation = nv,
+    MaCaNavigation = sixHourShift, NgayLam = today, NgayTao = start,
+    TrangThai = "Đã phân công" };
+var shortDemo = SixHourAssignment();
+shortDemo.ChamCong = new ChamCongCa { PhanCong = shortDemo,
+    GioVao = start, GioRa = start.AddSeconds(135) };
+AttendanceCalculator.Calculate(shortDemo.ChamCong, options, start.AddSeconds(135));
+Check(shortDemo.ChamCong.DaChot && shortDemo.ChamCong.GiayDuocGhiNhan == 135,
+    "checkout after 2m15s records 135 seconds immediately before scheduled end");
+Check(!AttendanceCalculator.IsFullShift(shortDemo), "2m15s of a six-hour shift does not earn a shift");
+Check(AttendanceCalculator.ActualElapsedSeconds(shortDemo.ChamCong, end) == 135 &&
+    AttendanceCalculator.FormatDuration(135) == "00:02:15", "closed duration stops at checkout and keeps seconds");
+var justShort = SixHourAssignment();
+justShort.ChamCong = new ChamCongCa { PhanCong = justShort,
+    GioVao = start, GioRa = start.AddHours(6).AddSeconds(-1) };
+AttendanceCalculator.Calculate(justShort.ChamCong, options, start.AddHours(6));
+Check(!AttendanceCalculator.IsFullShift(justShort) && justShort.ChamCong.GiayDuocGhiNhan == 21599,
+    "5h59m59s is not rounded up to a complete six-hour shift");
+justShort.ChamCong.GioRa = start.AddHours(6);
+AttendanceCalculator.Calculate(justShort.ChamCong, options, start.AddHours(6));
+Check(AttendanceCalculator.IsFullShift(justShort) && justShort.ChamCong.GiayDuocGhiNhan == 21600,
+    "exactly six scheduled hours earns one shift");
+var live = SixHourAssignment();
+live.ChamCong = new ChamCongCa { PhanCong = live, GioVao = start };
+AttendanceCalculator.Calculate(live.ChamCong, options, start.AddSeconds(135));
+Check(AttendanceCalculator.ActualElapsedSeconds(live.ChamCong, start.AddSeconds(135)) == 135 &&
+    !live.ChamCong.DaChot && AttendanceCalculator.RecognizedHours(live) == 0,
+    "live timer advances without crediting missing checkout");
+Check(AttendanceCalculator.FormatDuration(90061) == "25:01:01", "duration does not wrap after 24 hours");
+shortDemo.MaCaNavigation = new CaLam { MaCaCode = "EARLY", TenCa = "Ca demo ngắn",
+    LoaiCa = "Chuẩn", TrangThai = "Hoạt động", GioBatDau = new(10,0), GioKetThuc = new(16,0),
+    SoLuongNhanVienToiThieu = 1, SoLuongNhanVienToiDa = 10 };
 full.ChamCong = new ChamCongCa { PhanCong = full, GioVao = start.AddMinutes(-5), GioRa = end.AddMinutes(10) };
 partial.ChamCong = new ChamCongCa { PhanCong = partial, GioVao = start.AddHours(1), GioRa = end };
 missing.ChamCong = new ChamCongCa { PhanCong = missing, GioVao = start };
@@ -63,7 +98,7 @@ AttendanceCalculator.Calculate(full.ChamCong, options, end.AddMinutes(10));
 AttendanceCalculator.Calculate(partial.ChamCong, options, end.AddMinutes(10));
 AttendanceCalculator.Calculate(missing.ChamCong, options, end.AddHours(3));
 legacy.TrangThai = "Hoàn thành";
-db.PhanCongCas.AddRange(full, partial, legacy, missing);
+db.PhanCongCas.AddRange(full, partial, legacy, missing, shortDemo);
 await db.SaveChangesAsync();
 Check(full.ChamCong.DuCa && AttendanceCalculator.RecognizedHours(full) == 4m, "clip early/late punches to scheduled hours");
 Check(!partial.ChamCong.DuCa && AttendanceCalculator.RecognizedHours(partial) == 3m, "partial shift keeps actual hours");
@@ -87,15 +122,15 @@ var home = WithUser(new HomeController(NullLogger<HomeController>.Instance, db),
 var adminVm = (DashboardViewModel)((ViewResult)await home.Index()).Model!;
 Check(adminVm.CaHoanThanhHomNay == 2, "admin daily full-shift count");
 Check(adminVm.NhanVienChuaDat.Single().SoCaDaLam == 2 &&
-    adminVm.NhanVienChuaDat.Single().TongGioLam == 11d, "weekly dashboard includes partial hours without full-shift credit");
+    adminVm.NhanVienChuaDat.Single().TongGioLam == 11.0375d, "weekly dashboard immediately includes short checkout without full-shift credit");
 var employeeHome = WithUser(new HomeController(NullLogger<HomeController>.Instance, db), "Nhân viên");
 var employeeVm = (NhanVienDashboardViewModel)((ViewResult)await employeeHome.Index()).Model!;
-Check(employeeVm.SoCaTrongTuan == 2 && employeeVm.TongGioTrongTuan == 11m, "employee dashboard agrees with manager");
+Check(employeeVm.SoCaTrongTuan == 2 && employeeVm.TongGioTrongTuan == 11.0375m, "employee dashboard agrees with manager");
 var reports = WithUser(new ThongKeController(db), "Nhân viên");
 var personal = (ThongKeCaNhanViewModel)((ViewResult)await reports.CaNhan(today,today)).Model!;
-Check(personal.TongSoCa == 2 && personal.TongSoGio == 11m, "personal report uses actual credited hours");
+Check(personal.TongSoCa == 2 && personal.TongSoGio == 11.0375m, "personal report uses actual credited hours");
 var total = (ThongKeTongHopPageViewModel)((ViewResult)await reports.TongHop(null,today,today)).Model!;
-Check(total.DanhSach.Single().TongSoCa == 2 && total.DanhSach.Single().TongSoGio == 11m, "aggregate report agrees");
+Check(total.DanhSach.Single().TongSoCa == 2 && total.DanhSach.Single().TongSoGio == 11.0375m, "aggregate report agrees");
 
 var scheduling = new ShiftSchedulingService(db,
     new ShiftApprovalEvaluator(Options.Create(new ShiftApprovalOptions())));
@@ -116,13 +151,36 @@ var qr = new AttendanceQrService(new EphemeralDataProtectionProvider(), Options.
 var token = qr.Create("Vào");
 Check(qr.Read(token)?.Loai == "Vào" && qr.Read(token + "invalid") == null, "signed QR validates and rejects tampering");
 var service = new AttendanceService(db, qr, Options.Create(options));
+var oldThreshold = new PhanCongCa { MaNhanVien = nv.MaNhanVien,
+    MaCaNavigation = new CaLam { MaCaCode = "OLD95", TenCa = "Ca theo ngưỡng cũ",
+        LoaiCa = "Chuẩn", TrangThai = "Hoạt động", GioBatDau = new(10,0), GioKetThuc = new(14,0),
+        SoLuongNhanVienToiThieu = 1, SoLuongNhanVienToiDa = 10 },
+    NgayLam = today.AddDays(-1), NgayTao = start.AddDays(-2), TrangThai = "Đã phân công" };
+oldThreshold.ChamCong = new ChamCongCa { PhanCong = oldThreshold,
+    GioVao = start.AddDays(-1), GioRa = end.AddDays(-1).AddMinutes(-2) };
+AttendanceCalculator.Calculate(oldThreshold.ChamCong, new AttendanceOptions { FullShiftPercent = 95 }, end.AddDays(-1));
+db.PhanCongCas.Add(oldThreshold);
+await db.SaveChangesAsync();
+Check(oldThreshold.ChamCong.DuCa, "fixture has a historical shift approved at 95 percent");
+await service.ReconcileAsync();
+Check(!oldThreshold.ChamCong.DuCa && oldThreshold.ChamCong.GiayDuocGhiNhan == 14280,
+    "reconciliation corrects old 95-percent approval without losing worked seconds");
+var stableTimestamp = await db.ChamCongCas.AsNoTracking()
+    .Where(x => x.MaPhanCong == full.MaPhanCong).Select(x => x.CapNhatLuc).SingleAsync();
+await service.ReconcileAsync();
+var stableTimestampAfter = await db.ChamCongCas.AsNoTracking()
+    .Where(x => x.MaPhanCong == full.MaPhanCong).Select(x => x.CapNhatLuc).SingleAsync();
+Check(stableTimestampAfter == stableTimestamp, "reconciliation does not rewrite unchanged finalized attendance");
 try { await service.RecordAsync(account.MaTaiKhoan + 1000, full.MaPhanCong,token); throw new Exception("Expected rejection"); }
 catch (AttendanceRuleException) { Check(true, "reject unrecognized account"); }
 // Drop tracked snapshots and query again to verify Include paths, not cached navigation fixup.
 db.ChangeTracker.Clear();
 var reportAgain = (ThongKeCaNhanViewModel)((ViewResult)await reports.CaNhan(today,today)).Model!;
-Check(reportAgain.TongSoGio == 11m, "fresh database query loads attendance navigation");
-Console.WriteLine($"All {checks} checks passed. Only an isolated in-memory database was used.");
+Check(reportAgain.TongSoGio == 11.0375m && reportAgain.TongSoCa == 2, "fresh database query loads short attendance without increasing completed shifts");
+await ShiftAttendanceChecks.RunAsync(Check);
+AttendancePublicUrlChecks.Run(Check);
+await DiningBatchChecks.RunAsync(Check);
+Console.WriteLine($"All {checks} checks passed. Only isolated in-memory databases were used.");
 
 sealed class MemoryTempData : ITempDataProvider
 {

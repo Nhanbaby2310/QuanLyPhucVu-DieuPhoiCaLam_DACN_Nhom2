@@ -6,6 +6,7 @@ namespace DACS_Nhom19.Data;
 public partial class ApplicationDbContext
 {
     public DbSet<ChamCongCa> ChamCongCas => Set<ChamCongCa>();
+    public DbSet<DieuChinhChuyenCan> DieuChinhChuyenCans => Set<DieuChinhChuyenCan>();
 
     public DbSet<NhatKyChamCong> NhatKyChamCongs =>
         Set<NhatKyChamCong>();
@@ -28,6 +29,22 @@ public partial class ApplicationDbContext
                 .WithOne(x => x.ChamCong)
                 .HasForeignKey<ChamCongCa>(x => x.MaPhanCong)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(x => x.NguoiDieuChinhChuyenCanNavigation)
+                .WithMany().HasForeignKey(x => x.NguoiDieuChinhChuyenCan)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<DieuChinhChuyenCan>(entity =>
+        {
+            entity.ToTable("DieuChinhChuyenCan");
+            entity.HasKey(x => x.MaDieuChinh);
+            entity.Property(x => x.LyDo).HasMaxLength(255);
+            entity.HasIndex(x => new { x.MaPhanCong, x.ThoiDiem, x.MaDieuChinh });
+            entity.HasOne(x => x.ChamCong).WithMany(x => x.DieuChinhChuyenCans)
+                .HasForeignKey(x => x.MaPhanCong).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.NguoiThucHien).WithMany()
+                .HasForeignKey(x => x.MaTaiKhoan).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<NhatKyChamCong>(entity =>

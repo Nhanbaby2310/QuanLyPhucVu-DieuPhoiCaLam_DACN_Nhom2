@@ -5,6 +5,7 @@
 <div class="card mx-auto" style="max-width: 650px;">
     <div class="card-body text-center">
         <h2>Chấm công tại quầy</h2>
+        <p class="small text-muted">Website trên điện thoại cùng mạng: <strong>@ViewBag.PhoneBaseUrl</strong></p>
 
         <p class="text-muted">
             Nhân viên đăng nhập trên điện thoại trước khi quét.
@@ -26,6 +27,7 @@
             </select>
         </form>
 
+        <h3 id="qrKindHeader" class="h4 mt-3">QR VÀO CA</h3>
         <div class="my-4">
             <img id="qrImage"
                  alt="Mã QR chấm công"
@@ -46,14 +48,7 @@
             Không dùng ảnh chụp QR cũ để chấm công.
         </p>
 
-        <details class="text-start">
-            <summary>Đường dẫn kiểm tra</summary>
-            <a id="qrLink"
-               target="_blank"
-               rel="noopener noreferrer"
-               class="d-block text-break mt-2">
-            </a>
-        </details>
+
     </div>
 </div>
 
@@ -63,7 +58,7 @@
             const form = document.getElementById("qrForm");
             const image = document.getElementById("qrImage");
             const status = document.getElementById("qrStatus");
-            const link = document.getElementById("qrLink");
+            const kindHeader = document.getElementById("qrKindHeader");
             const mode = document.getElementById("loai");
             const button = document.getElementById("refreshQr");
 
@@ -73,6 +68,9 @@
                 if (busy) return;
 
                 busy = true;
+                image.style.display = "none";
+                kindHeader.textContent = "QR " + mode.value.toUpperCase() + " CA";
+                status.textContent = "Đang tạo QR " + mode.value.toLowerCase() + " ca…";
                 button.disabled = true;
                 mode.disabled = true;
 
@@ -104,8 +102,7 @@
                     image.src = result.image;
                     image.style.display = "inline-block";
 
-                    link.href = result.url;
-                    link.textContent = result.url;
+                    image.alt = "Mã QR " + mode.value.toLowerCase() + " ca";
 
                     status.textContent =
                         "QR " + mode.value.toLowerCase() +
@@ -113,8 +110,7 @@
                         result.lifetimeSeconds + " giây.";
                 } catch (error) {
                     image.style.display = "none";
-                    link.removeAttribute("href");
-                    link.textContent = "";
+
 
                     status.textContent =
                         "Không cập nhật được QR. " +

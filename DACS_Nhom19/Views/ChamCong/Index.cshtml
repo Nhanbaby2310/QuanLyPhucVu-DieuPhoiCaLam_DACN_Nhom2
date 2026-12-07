@@ -1,12 +1,16 @@
 ﻿@model List<DACS_Nhom19.Models.PhanCongCa>
 
+@using DACS_Nhom19.Services.Attendance
+@using DACS_Nhom19.Services.Scheduling
 @{
     ViewData["Title"] = "Theo dõi chấm công";
     bool isManager = ViewBag.IsManager == true;
+    var now = AttendanceCalculator.VietnamNow;
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h2>Chấm công ca làm</h2>
+    <a asp-action="QuetQr" class="btn btn-success">Quét QR chấm công</a>
 
     @if (isManager)
     {
@@ -32,7 +36,9 @@
 </form>
 
 <p class="text-muted">
-    Giờ hiển thị theo Việt Nam.
+    Thời lượng hiển thị theo giờ:phút:giây. Khi xác nhận ra ca, hệ thống lưu ngay thời lượng;
+    chỉ tính một ca đủ khi làm đủ thời lượng được phân công.
+    Thời gian ngoài khung ca không tự tính thành tăng ca. Giờ hiển thị theo Việt Nam.
     Thiếu lượt quét chưa đồng nghĩa với vắng mặt.
 </p>
 
@@ -44,8 +50,11 @@
                 <th>Ca</th>
                 <th>Vào</th>
                 <th>Ra</th>
-                <th>Giờ ghi nhận</th>
-                <th>Đủ ca</th>
+                <th>Thời gian thực tế</th>
+                <th>Thời gian trong ca</th>
+                <th>Được tính 1 ca</th>
+                <th>Đi trễ</th>
+                <th>Chuyên cần</th>
                 <th>Kết quả</th>
             </tr>
         </thead>
@@ -54,6 +63,11 @@
             @foreach (var item in Model)
             {
                 var cc = item.ChamCong;
+                var interval = ShiftTimeCalculator.CreateInterval(item.NgayLam,
+                    item.MaCaNavigation.GioBatDau, item.MaCaNavigation.GioKetThuc);
+                var plannedSeconds = (int)(interval.End - interval.Start).TotalSeconds;
+                var actualSeconds = AttendanceCalculator.ActualElapsedSeconds(cc, now);
+                var running = cc?.GioVao != null && cc.GioRa == null;
 
                 <tr>
                     <td>@item.MaNhanVienNavigation.HoTen</td>
@@ -66,6 +80,7 @@
                             –
                             @item.MaCaNavigation.GioKetThuc.ToString("HH:mm")
                         </div>
+                        <div class="small text-muted">Thời lượng ca: @AttendanceCalculator.FormatDuration(plannedSeconds)</div>
                     </td>
 
                     <td>
@@ -77,35 +92,75 @@
                     </td>
 
                     <td>
-                        @if (cc?.DaChot == true)
+                        @if (cc?.GioVao != null)
                         {
-                            @((cc.GiayDuocGhiNhan / 3600m).ToString("0.###"))
+                            <span data-elapsed-seconds="@actualSeconds" data-running="@(running ? "true" : "false")">@AttendanceCalculator.FormatDuration(actualSeconds)</span>
+                            @if (running)
+                            {
+                                <div class="small text-muted">Chưa có giờ ra</div>
+                            }
                         }
                         else
                         {
-                            <span>Chưa chốt</span>
+                            <span>—</span>
                         }
-                </td>
+                    </td>
 
-                <td>
-                    @(cc?.DaChot == true
-                                        ? (cc.DuCa ? "Có" : "Không")
-                                        : "—")
-                                          </td>
-
-                <td>
-                    @(cc?.KetQua
-                                        ?? (item.TrangThai == "Hoàn thành"
-                                        ? "Dữ liệu hoàn thành thủ công trước đây"
-                                        : item.TrangThai))
-                </td>
-            </tr>
+                    <td>
+                        @if (cc?.DaChot == true)
+                        {
+                            @AttendanceCalculator.FormatDuration(cc.GiayDuocGhiNhan)
                         }
+                        else
+                        {
+                            <span>Chưa xác nhận ra ca</span>
+                        }
+                    </td>
+
+                    <td>
+                        @(cc?.DaChot == true
+                            ? (cc.DuCa ? "Có" : "Không — thiếu thời lượng")
+                            : "Chưa tính")
+                    </td>
+
+                    <td>
+                        @if (cc?.GioVao != null)
+                        {
+                            @(cc.DiTre ? "Trễ " + AttendanceCalculator.FormatDuration(cc.SoGiayDiTre ?? 0)
+                                : cc.SoGiayDiTre > 0 ? "Trong dung sai (" + AttendanceCalculator.FormatDuration(cc.SoGiayDiTre ?? 0) + ")"
+                                : "Đúng giờ")
+                        }
+                        else
+                        {
+                            <span>—</span>
+                        }
+                    </td>
+                    <td>
+                        <span class="@(cc?.ViPhamChuyenCan == true ? "text-danger" : "")">@(cc?.TrangThaiChuyenCan ?? "Chưa có giờ vào")</span>
+                        @if (!string.IsNullOrEmpty(cc?.LyDoDieuChinhChuyenCan))
+                        {
+                            <div class="small text-muted">@cc.LyDoDieuChinhChuyenCan</div>
+                        }
+                        @if (isManager && cc?.DiTre == true)
+                        {
+                            <a asp-action="DieuChinhChuyenCan" asp-route-id="@item.MaPhanCong"
+                               class="btn btn-sm btn-outline-secondary mt-1">Xét miễn / lịch sử</a>
+                        }
+                    </td>
+
+                    <td>
+                        @(cc?.KetQua
+                            ?? (item.TrangThai == "Hoàn thành"
+                                ? "Dữ liệu hoàn thành thủ công trước đây"
+                                : item.TrangThai))
+                    </td>
+                </tr>
+            }
 
             @if (Model.Count == 0)
             {
                 <tr>
-                    <td colspan="7" class="text-center text-muted">
+                    <td colspan="10" class="text-center text-muted">
                         Không có phân công trong ngày này.
                     </td>
                 </tr>
@@ -115,11 +170,29 @@
 </div>
 
 <p class="small text-muted">
-    Trang tự tải lại sau 30 giây khi bạn không nhập liệu.
+    Đồng hồ thời gian thực tế cập nhật mỗi giây. Trang tải dữ liệu mới sau 30 giây khi bạn không nhập liệu.
 </p>
 
 @section Scripts {
     <script>
+        const attendanceStartedAt = performance.now();
+        const attendanceTimers = [...document.querySelectorAll('[data-running="true"]')].map(element => ({
+            element,
+            seconds: Number(element.dataset.elapsedSeconds)
+        }));
+
+        setInterval(() => {
+            const elapsed = Math.floor((performance.now() - attendanceStartedAt) / 1000);
+            for (const timer of attendanceTimers) {
+                const seconds = timer.seconds + elapsed;
+                const hours = Math.floor(seconds / 3600);
+                const minutes = Math.floor(seconds % 3600 / 60);
+                const remainder = seconds % 60;
+                timer.element.textContent = [hours, minutes, remainder]
+                    .map(value => String(value).padStart(2, '0')).join(':');
+            }
+        }, 1000);
+
         setInterval(() => {
             const tag = document.activeElement?.tagName;
 

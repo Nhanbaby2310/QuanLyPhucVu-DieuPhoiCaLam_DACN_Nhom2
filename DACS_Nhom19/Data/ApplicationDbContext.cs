@@ -59,6 +59,7 @@ public partial class ApplicationDbContext : DbContext
         modelBuilder.Entity<PhieuGoiMon>(e =>
         {
             e.HasKey(x => x.MaPhieu);
+            e.HasIndex(x => x.MaYeuCauGui).IsUnique().HasFilter("[MaYeuCauGui] IS NOT NULL");
             e.HasOne(x => x.LuotPhucVu).WithMany(x => x.PhieuGoiMons).HasForeignKey(x => x.MaLuot).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<ChiTietGoiMon>(e =>

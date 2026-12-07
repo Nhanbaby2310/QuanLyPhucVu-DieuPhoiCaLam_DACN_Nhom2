@@ -1,5 +1,7 @@
 ﻿@model DACS_Nhom19.ViewModels.AttendanceScanViewModel
 
+@using DACS_Nhom19.Services.Attendance
+@using DACS_Nhom19.Services.Scheduling
 @{
     ViewData["Title"] = "Xác nhận chấm công";
 }
@@ -9,13 +11,14 @@
         <h2>@Model.Loai ca</h2>
 
         <p>
-            Tài khoản:
-            <strong>@User.Identity?.Name</strong>
+            Nhân viên: <strong>@Model.HoTenNhanVien</strong>
+            <span class="text-muted">(@Model.MaNhanVienCode)</span>
         </p>
 
         <p class="text-muted">
-            Chọn phân công của bạn.
-            Giờ chấm công được ghi theo thời gian máy chủ.
+            Chỉ hiển thị các ca của bạn đang trong thời gian cho phép @Model.Loai.ToLower().
+            Mỗi ca có giờ vào/ra riêng; ca đã quét ra không được mở lại hoặc cộng nối với ca khác.
+            Giờ chấm công được ghi theo thời gian máy chủ. Dung sai chuyên cần: @Model.LateGraceMinutes phút.
         </p>
 
         @if (Model.PhanCongs.Count == 0)
@@ -23,7 +26,7 @@
             <div class="alert alert-warning">
                 Không có phân công phù hợp để
                 @Model.Loai.ToLower() ca.
-                Hãy kiểm tra lịch hoặc loại QR đang quét.
+                Hãy kiểm tra lịch hoặc loại QR đang quét. Ca chưa đến giờ hoặc đã quét xong sẽ không xuất hiện.
             </div>
         }
         else
@@ -35,28 +38,25 @@
                        name="token"
                        value="@Model.Token" />
 
-                <label for="maPhanCong" class="form-label">
-                    Ca làm
-                </label>
-
-                <select id="maPhanCong"
-                        name="maPhanCong"
-                        class="form-select mb-3"
-                        required>
+                <fieldset class="mb-3">
+                    <legend class="fs-6">Xác nhận đúng ca làm</legend>
                     @foreach (var item in Model.PhanCongs)
                     {
-                        <option value="@item.MaPhanCong">
-                            @item.NgayLam.ToString("dd/MM/yyyy")
-                            —
-                            @item.MaCaNavigation.TenCa
-                            (
-                            @item.MaCaNavigation.GioBatDau.ToString("HH:mm")
-                            –
-                            @item.MaCaNavigation.GioKetThuc.ToString("HH:mm")
-                            )
-                        </option>
+                        var interval = ShiftTimeCalculator.CreateInterval(item.NgayLam,
+                            item.MaCaNavigation.GioBatDau, item.MaCaNavigation.GioKetThuc);
+                        <label class="border rounded p-3 d-block mb-2">
+                            <input type="radio" name="maPhanCong" value="@item.MaPhanCong"
+                                   checked="@(Model.PhanCongs.Count == 1)" required />
+                            <strong>@item.MaCaNavigation.TenCa — @item.NgayLam.ToString("dd/MM/yyyy")</strong>
+                            <span class="d-block mt-1">Bắt đầu: @interval.Start.ToString("dd/MM HH:mm")</span>
+                            <span class="d-block">Kết thúc: @interval.End.ToString("dd/MM HH:mm")</span>
+                            @if (item.ChamCong?.GioVao != null)
+                            {
+                                <span class="d-block">Đã vào ca lúc: @item.ChamCong.GioVao.Value.ToString("dd/MM HH:mm:ss")</span>
+                            }
+                        </label>
                     }
-                </select>
+                </fieldset>
 
                 <button type="submit"
                         class="btn btn-primary w-100">

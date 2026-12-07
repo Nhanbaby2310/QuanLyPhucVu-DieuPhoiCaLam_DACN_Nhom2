@@ -26,6 +26,9 @@ public static class AttendanceCalculator
         attendance.GiayDuocGhiNhan = 0;
         attendance.DaChot = false;
         attendance.DuCa = false;
+        attendance.SoGiayDiTre = attendance.GioVao == null ? null
+            : (int)Math.Clamp(Math.Floor((attendance.GioVao.Value - interval.Start).TotalSeconds), 0, int.MaxValue);
+        attendance.DiTre = attendance.SoGiayDiTre.GetValueOrDefault() > options.LateGraceMinutes * 60;
 
         if (assignment.TrangThai == "Đã hủy" ||
             assignment.TrangThai == "Nghỉ")
@@ -74,13 +77,8 @@ public static class AttendanceCalculator
             0,
             (int)Math.Floor((end - start).TotalSeconds));
 
-        // Ra sớm vẫn phải đợi đến hết ca mới chốt kết quả.
-        if (now < interval.End)
-        {
-            attendance.KetQua = "Đã ra, chờ kết thúc ca";
-            return;
-        }
-
+        // Có đủ lượt vào/ra thì ghi nhận ngay, kể cả khi ra sớm.
+        // Chốt dữ liệu không đồng nghĩa với được tính một ca đủ.
         attendance.GiayDuocGhiNhan = seconds;
         attendance.DaChot = true;
 
@@ -99,6 +97,48 @@ public static class AttendanceCalculator
         // Hoàn thành ở bảng phân công nghĩa là đã chốt xử lý.
         // DuCa quyết định có được tính là một ca đủ hay không.
         assignment.TrangThai = "Hoàn thành";
+    }
+
+    public static int ActualElapsedSeconds(
+        ChamCongCa? attendance,
+        DateTime now)
+    {
+        if (attendance?.GioVao == null)
+            return 0;
+
+        var end = attendance.GioRa ?? now;
+        return (int)Math.Clamp(
+            Math.Floor((end - attendance.GioVao.Value).TotalSeconds),
+            0,
+            int.MaxValue);
+    }
+
+    public static string FormatDuration(int seconds)
+    {
+        var duration = TimeSpan.FromSeconds(Math.Max(0, seconds));
+        return $"{(int)duration.TotalHours:00}:{duration.Minutes:00}:{duration.Seconds:00}";
+    }
+
+    public static bool CanScan(PhanCongCa assignment, string kind,
+        AttendanceOptions options, DateTime now)
+    {
+        if (assignment.TrangThai is "Đã hủy" or "Nghỉ" or "Hoàn thành")
+            return false;
+
+        var interval = ShiftTimeCalculator.CreateInterval(assignment.NgayLam,
+            assignment.MaCaNavigation.GioBatDau, assignment.MaCaNavigation.GioKetThuc);
+
+        return kind switch
+        {
+            "Vào" => assignment.ChamCong?.GioVao == null
+                && now >= interval.Start.AddMinutes(-options.CheckInEarlyMinutes)
+                && now < interval.End,
+            "Ra" => assignment.ChamCong?.GioVao != null
+                && assignment.ChamCong.GioRa == null
+                && now > assignment.ChamCong.GioVao.Value
+                && now <= interval.End.AddMinutes(options.CheckOutLateMinutes),
+            _ => false
+        };
     }
 
     public static bool IsFullShift(PhanCongCa assignment)

@@ -73,7 +73,21 @@ public class ChamCongController : Controller
     [Authorize(Roles = "Admin,Quản lý")]
     public IActionResult ManHinhQr()
     {
+        ViewBag.PhoneBaseUrl = AttendancePublicUrl.Resolve(Request, _options);
         return View();
+    }
+
+    public async Task<IActionResult> QuetQr()
+    {
+        var employee = await _db.NhanViens.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.MaTaiKhoan == AccountId && x.TrangThai == "Đang làm");
+        return View(new AttendanceScannerViewModel
+        {
+            PublicBaseUrl = AttendancePublicUrl.Resolve(Request, _options),
+            HasEmployee = employee != null,
+            HoTen = employee?.HoTen ?? "",
+            MaNhanVienCode = employee?.MaNhanVienCode ?? ""
+        });
     }
 
     [HttpPost]
@@ -101,10 +115,7 @@ public class ChamCongController : Controller
             "ChamCong",
             new { token })!;
 
-        string baseUrl =
-            string.IsNullOrWhiteSpace(_options.PublicBaseUrl)
-                ? $"{Request.Scheme}://{Request.Host}"
-                : _options.PublicBaseUrl.TrimEnd('/');
+        string baseUrl = AttendancePublicUrl.Resolve(Request, _options);
 
         string url = baseUrl + relativeUrl;
 
@@ -173,17 +184,18 @@ public class ChamCongController : Controller
             .ThenBy(x => x.MaCaNavigation.GioBatDau)
             .ToListAsync();
 
+        var now = AttendanceCalculator.VietnamNow;
         assignments = assignments
-            .Where(x => payload.Loai == "Vào"
-                ? x.ChamCong?.GioVao == null
-                : x.ChamCong?.GioVao != null &&
-                  x.ChamCong.GioRa == null)
+            .Where(x => AttendanceCalculator.CanScan(x, payload.Loai, _options, now))
             .ToList();
 
         return View(new AttendanceScanViewModel
         {
             Token = token,
             Loai = payload.Loai,
+            HoTenNhanVien = employee.HoTen,
+            MaNhanVienCode = employee.MaNhanVienCode,
+            LateGraceMinutes = _options.LateGraceMinutes,
             PhanCongs = assignments
         });
     }
@@ -212,5 +224,52 @@ public class ChamCongController : Controller
         }
 
         return RedirectToAction(nameof(Index));
+    }
+
+    [Authorize(Roles = "Admin,Quản lý")]
+    public async Task<IActionResult> DieuChinhChuyenCan(int id)
+    {
+        var model = await LoadAdjustmentAsync(id);
+        return model == null ? NotFound() : View(model);
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    [Authorize(Roles = "Admin,Quản lý")]
+    public async Task<IActionResult> DieuChinhChuyenCan(int id,
+        [Bind(Prefix = "Form")] AttendanceAdjustmentForm form)
+    {
+        if (ModelState.IsValid)
+        {
+            try
+            {
+                await _attendance.AdjustPunctualityAsync(AccountId, id,
+                    form.MienViPhamChuyenCan, form.LyDo);
+                TempData["Success"] = "Đã ghi nhận điều chỉnh chuyên cần. Giữ nguyên giờ quét và thời lượng công.";
+                return RedirectToAction(nameof(DieuChinhChuyenCan), new { id });
+            }
+            catch (AttendanceRuleException exception)
+            {
+                ModelState.AddModelError("", exception.Message);
+            }
+        }
+
+        var model = await LoadAdjustmentAsync(id);
+        if (model == null) return NotFound();
+        model.Form = form;
+        return View(model);
+    }
+
+    private async Task<AttendanceAdjustmentViewModel?> LoadAdjustmentAsync(int id)
+    {
+        var attendance = await _db.ChamCongCas.AsNoTracking()
+            .Include(x => x.PhanCong).ThenInclude(x => x.MaNhanVienNavigation)
+            .Include(x => x.PhanCong).ThenInclude(x => x.MaCaNavigation)
+            .Include(x => x.DieuChinhChuyenCans).ThenInclude(x => x.NguoiThucHien)
+            .SingleOrDefaultAsync(x => x.MaPhanCong == id);
+        return attendance == null ? null : new AttendanceAdjustmentViewModel
+        {
+            ChamCong = attendance,
+            Form = new AttendanceAdjustmentForm { MienViPhamChuyenCan = attendance.MienViPhamChuyenCan }
+        };
     }
 }

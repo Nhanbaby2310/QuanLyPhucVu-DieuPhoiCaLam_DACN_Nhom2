@@ -77,6 +77,9 @@ builder.Services
         options.QrLifetimeSeconds >= 30 &&
         options.QrLifetimeSeconds <= 300 &&
         options.CheckInEarlyMinutes >= 0 &&
+        options.LanHttpPort >= 1 && options.LanHttpPort <= 65535 &&
+        options.LateGraceMinutes >= 0 &&
+        options.LateGraceMinutes <= 1440 &&
         options.CheckOutLateMinutes >= 0 &&
         options.FullShiftPercent > 0 &&
         options.FullShiftPercent <= 100 &&
@@ -118,7 +121,9 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
-app.UseHttpsRedirection();
+// Bản phát triển cho phép điện thoại dùng HTTP nội bộ; bản triển khai vẫn ép HTTPS.
+if (!app.Environment.IsDevelopment())
+    app.UseHttpsRedirection();
 app.UseStaticFiles();
 
 app.UseRouting();

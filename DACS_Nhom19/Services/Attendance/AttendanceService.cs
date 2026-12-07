@@ -20,15 +20,19 @@ public sealed class AttendanceService
     private readonly ApplicationDbContext _db;
     private readonly AttendanceQrService _qr;
     private readonly AttendanceOptions _options;
+    private readonly TimeProvider _clock;
+    private DateTime Now => _clock.GetUtcNow().UtcDateTime.AddHours(7);
 
     public AttendanceService(
         ApplicationDbContext db,
         AttendanceQrService qr,
-        IOptions<AttendanceOptions> options)
+        IOptions<AttendanceOptions> options,
+        TimeProvider? clock = null)
     {
         _db = db;
         _qr = qr;
         _options = options.Value;
+        _clock = clock ?? TimeProvider.System;
     }
 
     private async Task AcquireLockAsync()
@@ -125,7 +129,9 @@ public sealed class AttendanceService
         // Yêu cầu gửi lặp không ghi lại giờ và không thêm nhật ký.
         if (payload.Loai == "Vào" && attendance?.GioVao != null)
         {
-            return "Ca này đã ghi nhận giờ vào. Không tạo bản ghi trùng.";
+            return attendance.GioRa != null
+                ? "Ca này đã quét ra và đóng lại. Không thể bắt đầu lại hoặc cộng nối giờ vào ca này."
+                : "Ca này đã ghi nhận giờ vào. Giữ nguyên giờ vào ban đầu.";
         }
 
         if (payload.Loai == "Ra" && attendance?.GioRa != null)
@@ -144,7 +150,7 @@ public sealed class AttendanceService
             assignment.MaCaNavigation.GioBatDau,
             assignment.MaCaNavigation.GioKetThuc);
 
-        var now = AttendanceCalculator.VietnamNow;
+        var now = Now;
 
         if (payload.Loai == "Vào")
         {
@@ -156,14 +162,21 @@ public sealed class AttendanceService
                     "Chưa đến khoảng cho phép vào ca hoặc ca đã kết thúc.");
             }
 
-            bool anotherOpenShift = await _db.ChamCongCas
-                .AnyAsync(x =>
+            var otherOpenShifts = await _db.ChamCongCas
+                .Include(x => x.PhanCong).ThenInclude(x => x.MaCaNavigation)
+                .Where(x =>
                     x.MaPhanCong != assignmentId &&
                     x.PhanCong.MaNhanVien == employee.MaNhanVien &&
                     x.GioVao != null &&
                     x.GioRa == null &&
                     x.PhanCong.TrangThai != "Đã hủy" &&
-                    x.PhanCong.TrangThai != "Nghỉ");
+                    x.PhanCong.TrangThai != "Nghỉ")
+                .ToListAsync();
+
+            bool anotherOpenShift = otherOpenShifts.Any(x => now <=
+                ShiftTimeCalculator.CreateInterval(x.PhanCong.NgayLam,
+                    x.PhanCong.MaCaNavigation.GioBatDau, x.PhanCong.MaCaNavigation.GioKetThuc)
+                .End.AddMinutes(_options.CheckOutLateMinutes));
 
             if (anotherOpenShift)
             {
@@ -229,8 +242,13 @@ public sealed class AttendanceService
         await transaction.CommitAsync();
 
         return payload.Loai == "Vào"
-            ? $"Đã ghi nhận vào ca lúc {now:HH:mm:ss}."
+            ? $"Đã ghi nhận vào {assignment.MaCaNavigation.TenCa} lúc {now:HH:mm:ss}. " +
+              (attendance!.DiTre
+                ? $"Đi trễ {AttendanceCalculator.FormatDuration(attendance.SoGiayDiTre ?? 0)}. Ghi nhận vi phạm chuyên cần."
+                : "Trong thời gian cho phép, không ghi vi phạm đi trễ.")
             : $"Đã ghi nhận ra ca lúc {now:HH:mm:ss}. " +
+              $"Thời gian thực tế: {AttendanceCalculator.FormatDuration(AttendanceCalculator.ActualElapsedSeconds(attendance, now))}. " +
+              $"Thời gian trong ca: {AttendanceCalculator.FormatDuration(attendance!.GiayDuocGhiNhan)}. " +
               attendance!.KetQua;
     }
 
@@ -241,22 +259,46 @@ public sealed class AttendanceService
 
         await AcquireLockAsync();
 
-        var now = AttendanceCalculator.VietnamNow;
+        var now = Now;
 
         // Những bản ghi đã có giờ vào nhưng chưa chốt vẫn được
         // xử lý kể cả khi nằm ngoài khoảng 7 ngày.
         var openRecords = await _db.ChamCongCas
             .Include(x => x.PhanCong)
                 .ThenInclude(x => x.MaCaNavigation)
-            .Where(x => !x.DaChot)
+            // Đối soát cả ca từng được tính đủ theo ngưỡng cũ 95%.
+            .Where(x => !x.DaChot || x.DuCa || x.SoGiayDiTre == null)
             .ToListAsync();
 
         foreach (var record in openRecords)
         {
+            var previous = (
+                record.GiayDuocGhiNhan,
+                record.DaChot,
+                record.DuCa,
+                record.KetQua,
+                record.PhanCong.TrangThai,
+                record.SoGiayDiTre,
+                record.DiTre);
+            var previousUpdatedAt = record.CapNhatLuc;
+
             AttendanceCalculator.Calculate(
                 record,
                 _options,
                 now);
+
+            // Không ghi lại những kết quả đã chốt và không đổi.
+            if (record.DaChot && previous == (
+                    record.GiayDuocGhiNhan,
+                    record.DaChot,
+                    record.DuCa,
+                    record.KetQua,
+                    record.PhanCong.TrangThai,
+                    record.SoGiayDiTre,
+                    record.DiTre))
+            {
+                record.CapNhatLuc = previousUpdatedAt;
+            }
         }
 
         // Chỉ tạo thông báo thiếu dữ liệu cho lịch gần đây.
@@ -301,6 +343,46 @@ public sealed class AttendanceService
 
             _db.ChamCongCas.Add(record);
         }
+
+        await _db.SaveChangesAsync();
+        await transaction.CommitAsync();
+    }
+
+    public async Task AdjustPunctualityAsync(int managerId, int assignmentId,
+        bool exempt, string? reason)
+    {
+        reason = reason?.Trim();
+        if (string.IsNullOrEmpty(reason) || reason.Length > 255)
+            throw new AttendanceRuleException("Cần nhập lý do điều chỉnh từ 1 đến 255 ký tự.");
+
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+        await AcquireLockAsync();
+
+        bool authorized = await _db.TaiKhoans.AnyAsync(x => x.MaTaiKhoan == managerId
+            && x.TrangThai == "Hoạt động"
+            && (x.MaVaiTroNavigation.TenVaiTro == "Admin" || x.MaVaiTroNavigation.TenVaiTro == "Quản lý"));
+        if (!authorized)
+            throw new AttendanceRuleException("Chỉ quản lý hoặc quản trị viên đang hoạt động được điều chỉnh chuyên cần.");
+
+        var attendance = await _db.ChamCongCas.Include(x => x.PhanCong)
+            .ThenInclude(x => x.MaCaNavigation).SingleOrDefaultAsync(x => x.MaPhanCong == assignmentId);
+        if (attendance?.GioVao == null)
+            throw new AttendanceRuleException("Ca này chưa có giờ vào để xét chuyên cần.");
+
+        var now = Now;
+        AttendanceCalculator.Calculate(attendance, _options, now);
+        if (!attendance.DiTre)
+            throw new AttendanceRuleException("Ca này không vượt dung sai đi trễ nên không cần miễn vi phạm.");
+
+        attendance.MienViPhamChuyenCan = exempt;
+        attendance.LyDoDieuChinhChuyenCan = reason;
+        attendance.NguoiDieuChinhChuyenCan = managerId;
+        attendance.DieuChinhChuyenCanLuc = now;
+        _db.DieuChinhChuyenCans.Add(new DieuChinhChuyenCan
+        {
+            ChamCong = attendance, MaPhanCong = assignmentId, MaTaiKhoan = managerId,
+            MienViPham = exempt, LyDo = reason, ThoiDiem = now
+        });
 
         await _db.SaveChangesAsync();
         await transaction.CommitAsync();

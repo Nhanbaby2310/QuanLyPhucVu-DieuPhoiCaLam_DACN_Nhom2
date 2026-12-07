@@ -56,6 +56,7 @@ public class LuotPhucVu
 public class PhieuGoiMon
 {
     public int MaPhieu { get; set; }
+    public Guid? MaYeuCauGui { get; set; }
     public int MaLuot { get; set; }
     public int NguoiGui { get; set; }
     public DateTime GioGui { get; set; }

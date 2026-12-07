@@ -50,7 +50,13 @@
                         <li class="nav-section">Chấm công</li>
 
                         <li>
-                            <a class="@NavClass("ChamCong", "Index", "Quet")"
+                            <a class="@NavClass("ChamCong", "QuetQr", "Quet")" asp-controller="ChamCong" asp-action="QuetQr">
+                                <i class="bi bi-qr-code-scan"></i> Quét QR chấm công
+                            </a>
+                        </li>
+
+                        <li>
+                            <a class="@NavClass("ChamCong", "Index", "DieuChinhChuyenCan")"
                                asp-controller="ChamCong"
                                asp-action="Index">
                                 <i class="bi bi-person-check"></i>
