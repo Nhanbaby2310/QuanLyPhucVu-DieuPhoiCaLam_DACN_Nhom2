@@ -13,6 +13,7 @@ public class ChamCongCa
     public DateTime? GioVao { get; set; }
     public DateTime? GioRa { get; set; }
 
+    // Giờ công theo thời lượng lịch khi được tính 1 ca; không phải thời gian ở lại.
     public int GiayDuocGhiNhan { get; set; }
 
     public bool DaChot { get; set; }
@@ -77,4 +78,21 @@ public class NhatKyChamCong
 public partial class PhanCongCa
 {
     public ChamCongCa? ChamCong { get; set; }
+}
+
+// QR được cấp tại quầy: dùng đúng một lần trên toàn hệ thống.
+// Mốc UTC tách với giờ nghiệp vụ Việt Nam trong ChamCongCa.
+public class MaQrChamCong
+{
+    [StringLength(32)]
+    public string Nonce { get; set; } = "";
+    [StringLength(10)]
+    public string Loai { get; set; } = "";
+    public DateTime TaoLucUtc { get; set; }
+    public DateTime HetHanUtc { get; set; }
+    public int TaoBoi { get; set; }
+    public DateTime? HuyLucUtc { get; set; }
+    public DateTime? DaDungLucUtc { get; set; }
+    public int? MaTaiKhoanSuDung { get; set; }
+    public int? MaPhanCong { get; set; }
 }

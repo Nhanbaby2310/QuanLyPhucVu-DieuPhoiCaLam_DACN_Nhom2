@@ -65,34 +65,22 @@ public static class AttendanceCalculator
             return;
         }
 
-        var start = attendance.GioVao.Value > interval.Start
-            ? attendance.GioVao.Value
-            : interval.Start;
-
-        var end = attendance.GioRa.Value < interval.End
-            ? attendance.GioRa.Value
-            : interval.End;
-
-        int seconds = Math.Max(
-            0,
-            (int)Math.Floor((end - start).TotalSeconds));
-
-        // Có đủ lượt vào/ra thì ghi nhận ngay, kể cả khi ra sớm.
-        // Chốt dữ liệu không đồng nghĩa với được tính một ca đủ.
-        attendance.GiayDuocGhiNhan = seconds;
+        // Chốt cặp lượt quét; số giờ công được tính theo ca, không theo đồng hồ.
         attendance.DaChot = true;
 
-        decimal plannedSeconds =
-            (decimal)(interval.End - interval.Start).TotalSeconds;
-
+        // Hoàn thành ca khi có vào trước cuối ca và ra đúng/sau cuối ca.
+        // Đi trễ (kể cả quá dung sai) là kết quả chuyên cần độc lập.
+        // Ra sớm được lưu để quản lý kiểm tra, chưa tự tính một ca hoàn thành.
         attendance.DuCa =
-            seconds > 0 &&
-            seconds >= plannedSeconds *
-                options.FullShiftPercent / 100m;
+            attendance.GioVao.Value < interval.End &&
+            attendance.GioRa.Value >= interval.End;
 
+        attendance.GiayDuocGhiNhan = attendance.DuCa
+            ? (int)(interval.End - interval.Start).TotalSeconds
+            : 0;
         attendance.KetQua = attendance.DuCa
-            ? "Đã chốt - đủ ca"
-            : "Đã chốt - thiếu thời lượng";
+            ? "Đã chốt - tính 1 ca theo lịch"
+            : "Ra sớm - cần quản lý kiểm tra";
 
         // Hoàn thành ở bảng phân công nghĩa là đã chốt xử lý.
         // DuCa quyết định có được tính là một ca đủ hay không.

@@ -1,0 +1,25 @@
+<script>
+    (() => {
+        // Keep the current URL, including the reporting dates and search keyword.
+        let lastInteraction = Date.now();
+        let navigating = false;
+        for (const eventName of ['input', 'change', 'pointerdown', 'keydown', 'wheel', 'touchstart']) {
+            document.addEventListener(eventName, () => { lastInteraction = Date.now(); }, { passive: true });
+        }
+        document.addEventListener('submit', () => { navigating = true; });
+        function hasUnsubmittedFilter() {
+            return [...document.querySelectorAll('form input, form select, form textarea')].some(control => {
+                if (control.type === 'hidden' || control.type === 'submit' || control.type === 'button') return false;
+                if (control.type === 'checkbox' || control.type === 'radio') return control.checked !== control.defaultChecked;
+                if (control.tagName === 'SELECT') return [...control.options].some(option => option.selected !== option.defaultSelected);
+                return control.value !== control.defaultValue;
+            });
+        }
+        setInterval(() => {
+            const editing = document.activeElement?.closest('input, select, textarea, [contenteditable="true"]');
+            if (document.hidden || !navigator.onLine || navigating || editing || hasUnsubmittedFilter()
+                || Date.now() - lastInteraction < 5000 || window.getSelection()?.toString()) return;
+            location.reload();
+        }, 15000);
+    })();
+</script>

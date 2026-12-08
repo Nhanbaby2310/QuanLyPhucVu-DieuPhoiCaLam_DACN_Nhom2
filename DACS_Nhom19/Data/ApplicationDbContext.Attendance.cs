@@ -5,6 +5,8 @@ namespace DACS_Nhom19.Data;
 
 public partial class ApplicationDbContext
 {
+    public DbSet<MaQrChamCong> MaQrChamCongs => Set<MaQrChamCong>();
+
     public DbSet<ChamCongCa> ChamCongCas => Set<ChamCongCa>();
     public DbSet<DieuChinhChuyenCan> DieuChinhChuyenCans => Set<DieuChinhChuyenCan>();
 
@@ -13,6 +15,21 @@ public partial class ApplicationDbContext
 
     partial void OnModelCreatingPartial(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<MaQrChamCong>(entity =>
+        {
+            entity.ToTable("MaQrChamCong");
+            entity.HasKey(x => x.Nonce);
+            entity.Property(x => x.Nonce).HasMaxLength(32).IsUnicode(false);
+            entity.Property(x => x.Loai).HasMaxLength(10);
+            entity.HasIndex(x => x.HetHanUtc);
+            entity.HasOne<TaiKhoan>().WithMany().HasForeignKey(x => x.TaoBoi)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<TaiKhoan>().WithMany().HasForeignKey(x => x.MaTaiKhoanSuDung)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<PhanCongCa>().WithMany().HasForeignKey(x => x.MaPhanCong)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
         modelBuilder.Entity<ChamCongCa>(entity =>
         {
             entity.ToTable("ChamCongCa");

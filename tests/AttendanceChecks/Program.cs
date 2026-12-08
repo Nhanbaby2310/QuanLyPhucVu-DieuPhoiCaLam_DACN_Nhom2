@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using DACS_Nhom19.Controllers;
 using DACS_Nhom19.Data;
 using DACS_Nhom19.Models;
@@ -66,8 +66,8 @@ var shortDemo = SixHourAssignment();
 shortDemo.ChamCong = new ChamCongCa { PhanCong = shortDemo,
     GioVao = start, GioRa = start.AddSeconds(135) };
 AttendanceCalculator.Calculate(shortDemo.ChamCong, options, start.AddSeconds(135));
-Check(shortDemo.ChamCong.DaChot && shortDemo.ChamCong.GiayDuocGhiNhan == 135,
-    "checkout after 2m15s records 135 seconds immediately before scheduled end");
+Check(shortDemo.ChamCong.DaChot && shortDemo.ChamCong.GiayDuocGhiNhan == 0,
+    "checkout after 2m15s retains punches for review without completing the shift");
 Check(!AttendanceCalculator.IsFullShift(shortDemo), "2m15s of a six-hour shift does not earn a shift");
 Check(AttendanceCalculator.ActualElapsedSeconds(shortDemo.ChamCong, end) == 135 &&
     AttendanceCalculator.FormatDuration(135) == "00:02:15", "closed duration stops at checkout and keeps seconds");
@@ -75,7 +75,7 @@ var justShort = SixHourAssignment();
 justShort.ChamCong = new ChamCongCa { PhanCong = justShort,
     GioVao = start, GioRa = start.AddHours(6).AddSeconds(-1) };
 AttendanceCalculator.Calculate(justShort.ChamCong, options, start.AddHours(6));
-Check(!AttendanceCalculator.IsFullShift(justShort) && justShort.ChamCong.GiayDuocGhiNhan == 21599,
+Check(!AttendanceCalculator.IsFullShift(justShort) && justShort.ChamCong.GiayDuocGhiNhan == 0,
     "5h59m59s is not rounded up to a complete six-hour shift");
 justShort.ChamCong.GioRa = start.AddHours(6);
 AttendanceCalculator.Calculate(justShort.ChamCong, options, start.AddHours(6));
@@ -100,8 +100,8 @@ AttendanceCalculator.Calculate(missing.ChamCong, options, end.AddHours(3));
 legacy.TrangThai = "Hoàn thành";
 db.PhanCongCas.AddRange(full, partial, legacy, missing, shortDemo);
 await db.SaveChangesAsync();
-Check(full.ChamCong.DuCa && AttendanceCalculator.RecognizedHours(full) == 4m, "clip early/late punches to scheduled hours");
-Check(!partial.ChamCong.DuCa && AttendanceCalculator.RecognizedHours(partial) == 3m, "partial shift keeps actual hours");
+Check(full.ChamCong.DuCa && AttendanceCalculator.RecognizedHours(full) == 4m, "completed shift earns scheduled hours without extra credit for staying later");
+Check(partial.ChamCong.DuCa && partial.ChamCong.DiTre && AttendanceCalculator.RecognizedHours(partial) == 4m, "late arrival finishing at shift end earns one shift with scheduled hours");
 Check(!missing.ChamCong.DaChot && AttendanceCalculator.RecognizedHours(missing) == 0m, "missing checkout is not credited");
 Check(AttendanceCalculator.IsFullShift(legacy) && AttendanceCalculator.RecognizedHours(legacy) == 4m, "preserve legacy approved history");
 AttendanceCalculator.Calculate(full.ChamCong, options, end.AddHours(2));
@@ -120,17 +120,17 @@ T WithUser<T>(T controller, string userRole) where T : Controller
 db.ChangeTracker.Clear();
 var home = WithUser(new HomeController(NullLogger<HomeController>.Instance, db), "Admin");
 var adminVm = (DashboardViewModel)((ViewResult)await home.Index()).Model!;
-Check(adminVm.CaHoanThanhHomNay == 2, "admin daily full-shift count");
-Check(adminVm.NhanVienChuaDat.Single().SoCaDaLam == 2 &&
-    adminVm.NhanVienChuaDat.Single().TongGioLam == 11.0375d, "weekly dashboard immediately includes short checkout without full-shift credit");
+Check(adminVm.CaHoanThanhHomNay == 3, "admin daily count includes late arrival completing the shift");
+Check(adminVm.NhanVienChuaDat.Single().SoCaDaLam == 3 &&
+    adminVm.NhanVienChuaDat.Single().TongGioLam == 12d, "weekly hours use scheduled duration for all completed shifts including late staff");
 var employeeHome = WithUser(new HomeController(NullLogger<HomeController>.Instance, db), "Nhân viên");
 var employeeVm = (NhanVienDashboardViewModel)((ViewResult)await employeeHome.Index()).Model!;
-Check(employeeVm.SoCaTrongTuan == 2 && employeeVm.TongGioTrongTuan == 11.0375m, "employee dashboard agrees with manager");
+Check(employeeVm.SoCaTrongTuan == 3 && employeeVm.TongGioTrongTuan == 12m, "employee dashboard agrees with manager");
 var reports = WithUser(new ThongKeController(db), "Nhân viên");
 var personal = (ThongKeCaNhanViewModel)((ViewResult)await reports.CaNhan(today,today)).Model!;
-Check(personal.TongSoCa == 2 && personal.TongSoGio == 11.0375m, "personal report uses actual credited hours");
+Check(personal.TongSoCa == 3 && personal.TongSoGio == 12m, "personal report uses scheduled shift credit");
 var total = (ThongKeTongHopPageViewModel)((ViewResult)await reports.TongHop(null,today,today)).Model!;
-Check(total.DanhSach.Single().TongSoCa == 2 && total.DanhSach.Single().TongSoGio == 11.0375m, "aggregate report agrees");
+Check(total.DanhSach.Single().TongSoCa == 3 && total.DanhSach.Single().TongSoGio == 12m, "aggregate report agrees");
 
 var scheduling = new ShiftSchedulingService(db,
     new ShiftApprovalEvaluator(Options.Create(new ShiftApprovalOptions())));
@@ -147,8 +147,8 @@ Check(!manager.ModelState.IsValid && editResult is ViewResult, "reject forged co
 Manager().HoanThanh(missing.MaPhanCong);
 Check((await db.PhanCongCas.FindAsync(missing.MaPhanCong))!.TrangThai == "Đã phân công", "legacy completion endpoint cannot change status");
 
-var qr = new AttendanceQrService(new EphemeralDataProtectionProvider(), Options.Create(options));
-var token = qr.Create("Vào");
+var qr = new AttendanceQrService(new EphemeralDataProtectionProvider(), Options.Create(options), db);
+var token = await qr.CreateAsync("Vào", account.MaTaiKhoan);
 Check(qr.Read(token)?.Loai == "Vào" && qr.Read(token + "invalid") == null, "signed QR validates and rejects tampering");
 var service = new AttendanceService(db, qr, Options.Create(options));
 var oldThreshold = new PhanCongCa { MaNhanVien = nv.MaNhanVien,
@@ -158,13 +158,16 @@ var oldThreshold = new PhanCongCa { MaNhanVien = nv.MaNhanVien,
     NgayLam = today.AddDays(-1), NgayTao = start.AddDays(-2), TrangThai = "Đã phân công" };
 oldThreshold.ChamCong = new ChamCongCa { PhanCong = oldThreshold,
     GioVao = start.AddDays(-1), GioRa = end.AddDays(-1).AddMinutes(-2) };
-AttendanceCalculator.Calculate(oldThreshold.ChamCong, new AttendanceOptions { FullShiftPercent = 95 }, end.AddDays(-1));
+AttendanceCalculator.Calculate(oldThreshold.ChamCong, options, end.AddDays(-1));
+// Mô phỏng kết quả đủ ca đã lưu theo chính sách 95% cũ.
+oldThreshold.ChamCong.DuCa = true;
 db.PhanCongCas.Add(oldThreshold);
 await db.SaveChangesAsync();
 Check(oldThreshold.ChamCong.DuCa, "fixture has a historical shift approved at 95 percent");
 await service.ReconcileAsync();
-Check(!oldThreshold.ChamCong.DuCa && oldThreshold.ChamCong.GiayDuocGhiNhan == 14280,
-    "reconciliation corrects old 95-percent approval without losing worked seconds");
+Check(!oldThreshold.ChamCong.DuCa && oldThreshold.ChamCong.GiayDuocGhiNhan == 0
+    && oldThreshold.ChamCong.GioRa == end.AddDays(-1).AddMinutes(-2),
+    "reconciliation flags old early checkout without altering its raw timestamp");
 var stableTimestamp = await db.ChamCongCas.AsNoTracking()
     .Where(x => x.MaPhanCong == full.MaPhanCong).Select(x => x.CapNhatLuc).SingleAsync();
 await service.ReconcileAsync();
@@ -176,8 +179,10 @@ catch (AttendanceRuleException) { Check(true, "reject unrecognized account"); }
 // Drop tracked snapshots and query again to verify Include paths, not cached navigation fixup.
 db.ChangeTracker.Clear();
 var reportAgain = (ThongKeCaNhanViewModel)((ViewResult)await reports.CaNhan(today,today)).Model!;
-Check(reportAgain.TongSoGio == 11.0375m && reportAgain.TongSoCa == 2, "fresh database query loads short attendance without increasing completed shifts");
+Check(reportAgain.TongSoGio == 12m && reportAgain.TongSoCa == 3, "fresh database query includes late completed shift without crediting early checkout");
+AttendanceCountingPolicyChecks.Run(Check);
 await ShiftAttendanceChecks.RunAsync(Check);
+await SingleUseQrChecks.RunAsync(Check);
 AttendancePublicUrlChecks.Run(Check);
 await DiningBatchChecks.RunAsync(Check);
 Console.WriteLine($"All {checks} checks passed. Only isolated in-memory databases were used.");

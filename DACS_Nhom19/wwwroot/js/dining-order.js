@@ -66,7 +66,7 @@
             note.className='form-control form-control-sm mt-2'; note.setAttribute('aria-label','Ghi chú '+(dish?.name||'món'));
             note.addEventListener('input',()=>{item.note=note.value; save();}); description.append(note);
             const quantityCell=element('td'); const quantity=element('input');
-            quantity.type='number'; quantity.min='1'; quantity.max='99'; quantity.step='1'; quantity.value=String(item.qty);
+            quantity.type='number'; quantity.required=true; quantity.min='1'; quantity.max='99'; quantity.step='1'; quantity.value=String(item.qty);
             quantity.className='form-control form-control-sm'; quantity.setAttribute('aria-label','Số lượng '+(dish?.name||'món'));
             const subtotal=element('td',money((dish?.price||0)*item.qty),'text-end');
             quantity.addEventListener('input',()=>{

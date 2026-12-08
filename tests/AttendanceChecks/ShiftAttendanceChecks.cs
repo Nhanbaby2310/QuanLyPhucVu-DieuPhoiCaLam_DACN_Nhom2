@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using DACS_Nhom19.Controllers;
 using DACS_Nhom19.Data;
 using DACS_Nhom19.Models;
@@ -44,10 +44,11 @@ static class ShiftAttendanceChecks
         db.PhanCongCas.AddRange(morning,afternoon,expired);
         await db.SaveChangesAsync();
         var options = new AttendanceOptions();
-        var qr = new AttendanceQrService(new EphemeralDataProtectionProvider(),Options.Create(options));
         var clock = new AttendanceTestClock(date.ToDateTime(new(7,0)));
+        var qr = new AttendanceQrService(new EphemeralDataProtectionProvider(),Options.Create(options),db,clock);
         var service = new AttendanceService(db,qr,Options.Create(options),clock);
-        string entry = qr.Create("Vào"), exit = qr.Create("Ra");
+        Task<string> Code(string kind) => qr.CreateAsync(kind,manager.MaTaiKhoan);
+        string entry = await Code("Vào"), exit;
 
         var boundary = Assignment(morningShift,date);
         boundary.ChamCong = new ChamCongCa { PhanCong = boundary, GioVao = date.ToDateTime(new(7,10)) };
@@ -62,29 +63,32 @@ static class ShiftAttendanceChecks
         await service.RecordAsync(employeeAccount.MaTaiKhoan,morning.MaPhanCong,entry);
         check(morning.ChamCong!.GioVao == clock.VietnamNow,"old missing checkout does not block a later day or become its start time");
         clock.VietnamNow = date.ToDateTime(new(7,30));
-        await service.RecordAsync(employeeAccount.MaTaiKhoan,morning.MaPhanCong,exit);
+        await service.RecordAsync(employeeAccount.MaTaiKhoan,morning.MaPhanCong,exit = await Code("Ra"));
         var originalEntry = morning.ChamCong.GioVao;
         var originalExit = morning.ChamCong.GioRa;
         clock.VietnamNow = date.ToDateTime(new(7,35));
-        await service.RecordAsync(employeeAccount.MaTaiKhoan,morning.MaPhanCong,entry);
-        await service.RecordAsync(employeeAccount.MaTaiKhoan,morning.MaPhanCong,exit);
+        await ExpectRuleAsync(()=>service.RecordAsync(employeeAccount.MaTaiKhoan,morning.MaPhanCong,entry));
+        await ExpectRuleAsync(()=>service.RecordAsync(employeeAccount.MaTaiKhoan,morning.MaPhanCong,exit));
+        await ExpectRuleAsync(async()=>await service.RecordAsync(employeeAccount.MaTaiKhoan,morning.MaPhanCong,await Code("Vào")));
         check(morning.ChamCong.GioVao == originalEntry && morning.ChamCong.GioRa == originalExit
-            && morning.ChamCong.GiayDuocGhiNhan == 1800,"closed 30-minute morning shift cannot restart or accumulate duplicate punches");
+            && morning.ChamCong.GiayDuocGhiNhan == 0
+            && AttendanceCalculator.ActualElapsedSeconds(morning.ChamCong,clock.VietnamNow)==1800,
+            "closed early checkout retains raw punches without restarting or earning a completed shift");
         check(await db.NhatKyChamCongs.CountAsync(x=>x.MaPhanCong==morning.MaPhanCong)==2,"repeated scans do not add attendance logs");
         check(!AttendanceCalculator.CanScan(morning,"Vào",options,clock.VietnamNow),"closed assignment is excluded from scan choices");
 
         clock.VietnamNow = date.ToDateTime(new(13,29));
-        await ExpectRuleAsync(()=>service.RecordAsync(employeeAccount.MaTaiKhoan,afternoon.MaPhanCong,entry));
+        await ExpectRuleAsync(async()=>await service.RecordAsync(employeeAccount.MaTaiKhoan,afternoon.MaPhanCong,await Code("Vào")));
         check(afternoon.ChamCong == null,"forged early afternoon selection is rejected on the server");
         clock.VietnamNow = date.ToDateTime(new(14,30));
-        await service.RecordAsync(employeeAccount.MaTaiKhoan,afternoon.MaPhanCong,entry);
+        await service.RecordAsync(employeeAccount.MaTaiKhoan,afternoon.MaPhanCong,await Code("Vào"));
         check(afternoon.ChamCong!.GioVao == clock.VietnamNow && AttendanceCalculator.ActualElapsedSeconds(afternoon.ChamCong,clock.VietnamNow)==0,
             "afternoon starts independently with zero elapsed time");
         check(afternoon.ChamCong.DiTre && afternoon.ChamCong.SoGiayDiTre==1800 && afternoon.ChamCong.ViPhamChuyenCan,
             "arrival thirty minutes late records thirty minutes, not twenty");
         clock.VietnamNow = date.ToDateTime(new(15,0));
-        await service.RecordAsync(employeeAccount.MaTaiKhoan,afternoon.MaPhanCong,exit);
-        check(afternoon.ChamCong.GiayDuocGhiNhan==1800 && morning.ChamCong.GiayDuocGhiNhan==1800
+        await service.RecordAsync(employeeAccount.MaTaiKhoan,afternoon.MaPhanCong,await Code("Ra"));
+        check(afternoon.ChamCong.GiayDuocGhiNhan==0 && morning.ChamCong.GiayDuocGhiNhan==0
             && await db.NhatKyChamCongs.CountAsync()==4,"morning and afternoon have separate records and four logs");
         check(!AttendanceCalculator.IsFullShift(morning) && !AttendanceCalculator.IsFullShift(afternoon),"two short punches do not earn a complete shift");
 
@@ -93,7 +97,7 @@ static class ShiftAttendanceChecks
         check(!afternoon.ChamCong.ViPhamChuyenCan && afternoon.ChamCong.MienViPhamChuyenCan,
             "manager can excuse punctuality violation with a reason");
         check(afternoon.ChamCong.GioVao==savedEntry && afternoon.ChamCong.GioRa==savedExit
-            && afternoon.ChamCong.GiayDuocGhiNhan==1800 && !afternoon.ChamCong.DuCa,"exemption preserves raw times and does not grant missing work hours");
+            && afternoon.ChamCong.GiayDuocGhiNhan==0 && !afternoon.ChamCong.DuCa,"late exemption preserves raw times and does not approve early checkout");
         var audit=await db.DieuChinhChuyenCans.SingleAsync();
         check(audit.MaTaiKhoan==manager.MaTaiKhoan && audit.MienViPham && audit.LyDo.Contains("gia đình")
             && audit.ThoiDiem==clock.VietnamNow,"exemption persists actor, reason, decision and timestamp");
@@ -109,7 +113,7 @@ static class ShiftAttendanceChecks
         var controller = new ChamCongController(db,service,qr,Options.Create(options));
         controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext {
             User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier,employeeAccount.MaTaiKhoan.ToString()) },"test")) } };
-        var model=(AttendanceScanViewModel)((ViewResult)await controller.Quet(qr.Create("Vào"))).Model!;
+        var model=(AttendanceScanViewModel)((ViewResult)await controller.Quet(await Code("Vào"))).Model!;
         check(model.HoTenNhanVien==employee.HoTen && model.MaNhanVienCode==employee.MaNhanVienCode,
             "scan confirmation uses employee profile identity instead of editable account display name");
     }

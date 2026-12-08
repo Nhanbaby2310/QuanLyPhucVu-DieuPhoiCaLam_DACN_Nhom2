@@ -5,7 +5,6 @@
 @{
     ViewData["Title"] = "Theo dõi chấm công";
     bool isManager = ViewBag.IsManager == true;
-    var now = AttendanceCalculator.VietnamNow;
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -36,9 +35,9 @@
 </form>
 
 <p class="text-muted">
-    Thời lượng hiển thị theo giờ:phút:giây. Khi xác nhận ra ca, hệ thống lưu ngay thời lượng;
-    chỉ tính một ca đủ khi làm đủ thời lượng được phân công.
-    Thời gian ngoài khung ca không tự tính thành tăng ca. Giờ hiển thị theo Việt Nam.
+    Có đủ lượt vào/ra và làm đến hết giờ ca thì được tính một ca theo lịch.
+    Đi trễ quá @ViewBag.LateGraceMinutes phút vẫn tính ca, đồng thời ghi vi phạm chuyên cần.
+    Không cần làm bù giờ đi trễ; ra muộn không tự cộng thêm công. Giờ hiển thị theo Việt Nam.
     Thiếu lượt quét chưa đồng nghĩa với vắng mặt.
 </p>
 
@@ -50,8 +49,6 @@
                 <th>Ca</th>
                 <th>Vào</th>
                 <th>Ra</th>
-                <th>Thời gian thực tế</th>
-                <th>Thời gian trong ca</th>
                 <th>Được tính 1 ca</th>
                 <th>Đi trễ</th>
                 <th>Chuyên cần</th>
@@ -66,8 +63,6 @@
                 var interval = ShiftTimeCalculator.CreateInterval(item.NgayLam,
                     item.MaCaNavigation.GioBatDau, item.MaCaNavigation.GioKetThuc);
                 var plannedSeconds = (int)(interval.End - interval.Start).TotalSeconds;
-                var actualSeconds = AttendanceCalculator.ActualElapsedSeconds(cc, now);
-                var running = cc?.GioVao != null && cc.GioRa == null;
 
                 <tr>
                     <td>@item.MaNhanVienNavigation.HoTen</td>
@@ -92,34 +87,8 @@
                     </td>
 
                     <td>
-                        @if (cc?.GioVao != null)
-                        {
-                            <span data-elapsed-seconds="@actualSeconds" data-running="@(running ? "true" : "false")">@AttendanceCalculator.FormatDuration(actualSeconds)</span>
-                            @if (running)
-                            {
-                                <div class="small text-muted">Chưa có giờ ra</div>
-                            }
-                        }
-                        else
-                        {
-                            <span>—</span>
-                        }
-                    </td>
-
-                    <td>
-                        @if (cc?.DaChot == true)
-                        {
-                            @AttendanceCalculator.FormatDuration(cc.GiayDuocGhiNhan)
-                        }
-                        else
-                        {
-                            <span>Chưa xác nhận ra ca</span>
-                        }
-                    </td>
-
-                    <td>
                         @(cc?.DaChot == true
-                            ? (cc.DuCa ? "Có" : "Không — thiếu thời lượng")
+                            ? (cc.DuCa ? "Có" : "Ra sớm — cần kiểm tra")
                             : "Chưa tính")
                     </td>
 
@@ -160,7 +129,7 @@
             @if (Model.Count == 0)
             {
                 <tr>
-                    <td colspan="10" class="text-center text-muted">
+                    <td colspan="8" class="text-center text-muted">
                         Không có phân công trong ngày này.
                     </td>
                 </tr>
@@ -170,29 +139,11 @@
 </div>
 
 <p class="small text-muted">
-    Đồng hồ thời gian thực tế cập nhật mỗi giây. Trang tải dữ liệu mới sau 30 giây khi bạn không nhập liệu.
+    Trang tải dữ liệu mới sau 30 giây khi bạn không nhập liệu.
 </p>
 
 @section Scripts {
     <script>
-        const attendanceStartedAt = performance.now();
-        const attendanceTimers = [...document.querySelectorAll('[data-running="true"]')].map(element => ({
-            element,
-            seconds: Number(element.dataset.elapsedSeconds)
-        }));
-
-        setInterval(() => {
-            const elapsed = Math.floor((performance.now() - attendanceStartedAt) / 1000);
-            for (const timer of attendanceTimers) {
-                const seconds = timer.seconds + elapsed;
-                const hours = Math.floor(seconds / 3600);
-                const minutes = Math.floor(seconds % 3600 / 60);
-                const remainder = seconds % 60;
-                timer.element.textContent = [hours, minutes, remainder]
-                    .map(value => String(value).padStart(2, '0')).join(':');
-            }
-        }, 1000);
-
         setInterval(() => {
             const tag = document.activeElement?.tagName;
 

@@ -5,13 +5,14 @@
 <div class="card mx-auto" style="max-width: 650px;">
     <div class="card-body text-center">
         <h2>Chấm công tại quầy</h2>
-        <p class="small text-muted">Website trên điện thoại cùng mạng: <strong>@ViewBag.PhoneBaseUrl</strong></p>
+        <p class="small text-muted">Website dùng trên điện thoại: <strong>@ViewBag.PhoneBaseUrl</strong></p>
 
         <p class="text-muted">
             Nhân viên đăng nhập trên điện thoại trước khi quét.
         </p>
 
-        <form id="qrForm">
+        <form id="qrForm" data-create-url="@Url.Action("TaoQr", "ChamCong")"
+              data-state-url="@Url.Action("TrangThaiQr", "ChamCong")">
             @Html.AntiForgeryToken()
 
             <label for="loai" class="form-label">
@@ -44,89 +45,13 @@
         </button>
 
         <p class="mt-3 small text-muted">
-            QR được làm mới định kỳ.
-            Không dùng ảnh chụp QR cũ để chấm công.
+            Mỗi QR chỉ ghi nhận thành công một lượt rồi tự đổi mã mới.
+            Mã cũ hết hiệu lực khi đã dùng, hết hạn hoặc được thay mới.
         </p>
-
-
+        <a href="@(ViewBag.PhoneBaseUrl + "/ChamCong/QuetQr")">Mở trang quét trên điện thoại</a>
     </div>
 </div>
 
 @section Scripts {
-    <script>
-        (() => {
-            const form = document.getElementById("qrForm");
-            const image = document.getElementById("qrImage");
-            const status = document.getElementById("qrStatus");
-            const kindHeader = document.getElementById("qrKindHeader");
-            const mode = document.getElementById("loai");
-            const button = document.getElementById("refreshQr");
-
-            let busy = false;
-
-            async function refresh() {
-                if (busy) return;
-
-                busy = true;
-                image.style.display = "none";
-                kindHeader.textContent = "QR " + mode.value.toUpperCase() + " CA";
-                status.textContent = "Đang tạo QR " + mode.value.toLowerCase() + " ca…";
-                button.disabled = true;
-                mode.disabled = true;
-
-                try {
-                    // FormData không chứa select đang disabled,
-                    // nên truyền loai bằng tay.
-                    const data = new FormData(form);
-                    data.set("loai", mode.value);
-
-                    const response = await fetch(
-                        '@Url.Action("TaoQr", "ChamCong")',
-                        {
-                            method: "POST",
-                            body: data,
-                            credentials: "same-origin",
-                            cache: "no-store"
-                        });
-
-                    if (!response.ok) {
-                        throw new Error("Không tạo được mã QR.");
-                    }
-
-                    const result = await response.json();
-
-                    if (!result.image) {
-                        throw new Error("Phiên đăng nhập có thể đã hết hạn.");
-                    }
-
-                    image.src = result.image;
-                    image.style.display = "inline-block";
-
-                    image.alt = "Mã QR " + mode.value.toLowerCase() + " ca";
-
-                    status.textContent =
-                        "QR " + mode.value.toLowerCase() +
-                        " ca — có hiệu lực " +
-                        result.lifetimeSeconds + " giây.";
-                } catch (error) {
-                    image.style.display = "none";
-
-
-                    status.textContent =
-                        "Không cập nhật được QR. " +
-                        "Kiểm tra kết nối hoặc đăng nhập lại.";
-                } finally {
-                    busy = false;
-                    button.disabled = false;
-                    mode.disabled = false;
-                }
-            }
-
-            mode.addEventListener("change", refresh);
-            button.addEventListener("click", refresh);
-
-            refresh();
-            setInterval(refresh, 30000);
-        })();
-    </script>
+    <script src="~/js/attendance-kiosk.js" asp-append-version="true"></script>
 }

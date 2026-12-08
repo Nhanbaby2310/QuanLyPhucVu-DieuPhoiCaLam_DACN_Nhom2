@@ -20,11 +20,8 @@ public sealed class AttendanceOptions
     public int LateGraceMinutes { get; set; } = 10;
 
     // Cho phép chấm ra muộn tối đa 120 phút sau cuối ca.
-    // Phần ngoài lịch không tự động tính thành tăng ca.
+    // Ra sau giờ ca không tự phát sinh thêm công hoặc tiền tăng ca.
     public int CheckOutLateMinutes { get; set; } = 120;
-
-    // Làm đủ 100% thời lượng trong lịch mới được tính một ca đủ.
-    public decimal FullShiftPercent { get; set; } = 100;
 
     public int ReconcileIntervalSeconds { get; set; } = 30;
 }

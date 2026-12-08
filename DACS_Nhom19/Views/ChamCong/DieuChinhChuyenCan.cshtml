@@ -15,8 +15,8 @@
         <p>Giờ vào thực tế: <strong>@(cc.GioVao?.ToString("dd/MM/yyyy HH:mm:ss") ?? "—")</strong>.
             Đến sau giờ bắt đầu: <strong>@AttendanceCalculator.FormatDuration(cc.SoGiayDiTre ?? 0)</strong>.</p>
         <p>Chuyên cần: <strong>@cc.TrangThaiChuyenCan</strong></p>
-        <p class="text-muted mb-0">Miễn vi phạm chuyên cần không thay đổi giờ quét, không tự bù thời gian thiếu
-            và không chuyển ca thiếu thời lượng thành ca đủ. Mọi điều chỉnh đều lưu người thực hiện, thời điểm và lý do.</p>
+        <p class="text-muted mb-0">Đi trễ không làm mất ca đã hoàn thành. Miễn vi phạm chuyên cần giữ nguyên giờ quét
+            và kết quả tính ca; không tự duyệt trường hợp ra sớm. Mọi điều chỉnh đều lưu người thực hiện, thời điểm và lý do.</p>
     </div>
 </div>
 

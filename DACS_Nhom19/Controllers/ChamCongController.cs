@@ -61,6 +61,7 @@ public class ChamCongController : Controller
 
         ViewBag.Ngay = date.ToString("yyyy-MM-dd");
         ViewBag.IsManager = IsManager;
+        ViewBag.LateGraceMinutes = _options.LateGraceMinutes;
 
         var data = await query
             .OrderBy(x => x.MaCaNavigation.GioBatDau)
@@ -93,7 +94,7 @@ public class ChamCongController : Controller
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = "Admin,Quản lý")]
-    public async Task<IActionResult> TaoQr(string loai)
+    public async Task<IActionResult> TaoQr(string loai, string? previousToken = null)
     {
         if (loai != "Vào" && loai != "Ra")
             return BadRequest("Loại chấm công không hợp lệ.");
@@ -108,7 +109,7 @@ public class ChamCongController : Controller
         if (!active)
             return Forbid();
 
-        var token = _qr.Create(loai);
+        var token = await _qr.CreateAsync(loai, AccountId, previousToken);
 
         string relativeUrl = Url.Action(
             nameof(Quet),
@@ -130,8 +131,92 @@ public class ChamCongController : Controller
                     Convert.ToBase64String(png),
 
             url,
+            token,
             lifetimeSeconds = _options.QrLifetimeSeconds
         });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    [Authorize(Roles = "Admin,Quản lý")]
+    public async Task<IActionResult> TrangThaiQr(string token)
+    {
+        bool active = await _db.TaiKhoans.AnyAsync(x => x.MaTaiKhoan == AccountId
+            && x.TrangThai == "Hoạt động"
+            && (x.MaVaiTroNavigation.TenVaiTro == "Admin" || x.MaVaiTroNavigation.TenVaiTro == "Quản lý"));
+        if (!active) return Forbid();
+        return Json(new { usable = await _qr.IsUsableAsync(token) });
+    }
+
+    // Quét camera gửi POST có chống giả mạo. GET đường dẫn QR không tự ghi công.
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> QuetTrucTiep(string token, int? maPhanCong = null)
+    {
+        if (!ModelState.IsValid)
+            return BadRequest(new { success = false, message = "Dữ liệu quét không hợp lệ." });
+
+        var payload = _qr.Read(token);
+        if (payload == null || !await _qr.IsUsableAsync(token))
+            return Conflict(new { success = false, message = "QR đã được dùng, được thay mới hoặc hết hạn. Hãy quét mã mới tại quầy." });
+
+        var employee = await _db.NhanViens.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.MaTaiKhoan == AccountId && x.TrangThai == "Đang làm");
+        bool active = await _db.TaiKhoans.AnyAsync(x => x.MaTaiKhoan == AccountId && x.TrangThai == "Hoạt động");
+        if (!active || employee == null)
+            return BadRequest(new { success = false, message = "Tài khoản chưa gắn với nhân viên đang làm việc hoặc đã bị khóa." });
+
+        var assignments = await FindAssignmentsAsync(employee.MaNhanVien, payload.Loai);
+        object Card(PhanCongCa item) => new
+        {
+            maPhanCong = item.MaPhanCong,
+            tenCa = item.MaCaNavigation.TenCa,
+            ngayLam = item.NgayLam.ToString("dd/MM/yyyy"),
+            batDau = item.MaCaNavigation.GioBatDau.ToString("HH:mm"),
+            ketThuc = item.MaCaNavigation.GioKetThuc.ToString("HH:mm")
+        };
+
+        if (assignments.Count == 0)
+            return BadRequest(new { success = false,
+                message = $"Không có ca phù hợp để quét {payload.Loai.ToLower()} lúc này. Ca đã đóng không được bắt đầu lại; hãy kiểm tra lịch và lịch sử chấm công." });
+
+        if (maPhanCong == null && assignments.Count > 1)
+            return Json(new { success = false, requiresSelection = true, loai = payload.Loai,
+                hoTen = employee.HoTen, maNhanVienCode = employee.MaNhanVienCode,
+                message = "Có nhiều ca trong khoảng cho phép. Chọn đúng ca của bạn để tiếp tục.",
+                assignments = assignments.Select(Card) });
+
+        var selected = maPhanCong == null ? assignments[0]
+            : assignments.SingleOrDefault(x => x.MaPhanCong == maPhanCong);
+        if (selected == null)
+            return BadRequest(new { success = false, message = "Ca đã chọn không còn phù hợp. Hãy kiểm tra lại và quét mã mới." });
+
+        try
+        {
+            string message = await _attendance.RecordAsync(AccountId, selected.MaPhanCong, token);
+            return Json(new { success = true, requiresSelection = false, message,
+                hoTen = employee.HoTen, maNhanVienCode = employee.MaNhanVienCode, loai = payload.Loai,
+                maPhanCong = selected.MaPhanCong, tenCa = selected.MaCaNavigation.TenCa,
+                ngayLam = selected.NgayLam.ToString("dd/MM/yyyy"),
+                batDau = selected.MaCaNavigation.GioBatDau.ToString("HH:mm"),
+                ketThuc = selected.MaCaNavigation.GioKetThuc.ToString("HH:mm") });
+        }
+        catch (AttendanceRuleException exception)
+        {
+            return Conflict(new { success = false, message = exception.Message });
+        }
+    }
+
+    private async Task<List<PhanCongCa>> FindAssignmentsAsync(int employeeId, string kind)
+    {
+        var now = AttendanceCalculator.VietnamNow;
+        var today = DateOnly.FromDateTime(now);
+        var from = today.AddDays(-1);
+        var to = today.AddDays(1);
+        var assignments = await _db.PhanCongCas.AsNoTracking()
+            .Include(x => x.MaCaNavigation).Include(x => x.ChamCong)
+            .Where(x => x.MaNhanVien == employeeId && x.NgayLam >= from && x.NgayLam <= to
+                && x.TrangThai != "Đã hủy" && x.TrangThai != "Nghỉ" && x.TrangThai != "Hoàn thành")
+            .OrderBy(x => x.NgayLam).ThenBy(x => x.MaCaNavigation.GioBatDau).ToListAsync();
+        return assignments.Where(x => AttendanceCalculator.CanScan(x, kind, _options, now)).ToList();
     }
 
     public async Task<IActionResult> Quet(string token)
@@ -140,7 +225,7 @@ public class ChamCongController : Controller
 
         var payload = _qr.Read(token);
 
-        if (payload == null)
+        if (payload == null || !await _qr.IsUsableAsync(token))
         {
             TempData["Error"] =
                 "QR đã hết hạn hoặc không hợp lệ. " +

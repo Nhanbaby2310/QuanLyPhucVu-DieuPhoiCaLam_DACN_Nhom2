@@ -10,7 +10,8 @@
 
 ## Sử dụng
 
-- Nhân viên mở bàn, chọn món và gửi bếp. Mỗi lần gửi tạo một phiếu; có thể gọi thêm món nhiều lần trong cùng lượt phục vụ.
+- Nhân viên mở bàn, chọn món rồi bấm **Thêm món** để lập danh sách tạm. Có thể sửa số lượng/ghi chú, bỏ món; khách chốt mới bấm **Gửi bếp**. Mỗi lần gửi tạo một phiếu có nhiều dòng món; có thể gọi thêm nhiều lần trong cùng lượt phục vụ.
+- Danh sách tạm lưu riêng theo tài khoản và lượt phục vụ trong trình duyệt. Chưa gửi thì bếp chưa nhận. Gửi lại do mạng gián đoạn giữ cùng mã yêu cầu để tránh tạo trùng phiếu. Giá được lấy lại từ máy chủ, có món vừa hết thì toàn bộ lượt gửi bị từ chối để sửa danh sách.
 - Bếp xem `Món cần làm`, chuyển `Mới nhận → Đang làm → Sẵn sàng`, hoặc nhập lý do `Không thể làm`.
 - Bếp báo `Tạm hết` ở `Thực đơn`. Hệ thống kiểm tra lại trạng thái món khi nhân viên gửi phiếu, kể cả khi trang gọi món đã mở trước đó.
 - Nhân viên đánh dấu `Đã phục vụ`, sau đó đóng bàn. Bàn chuyển sang `Cần dọn`; khi dọn xong đánh dấu `Đã dọn xong` để mở lượt mới.

@@ -74,10 +74,10 @@ public sealed class AttendanceService
         // Kiểm tra lại tại lúc lưu, không chỉ ở trang xem.
         var payload = _qr.Read(token);
 
-        if (payload == null)
+        if (payload == null || !await _qr.IsUsableAsync(token))
         {
             throw new AttendanceRuleException(
-                "QR đã hết hạn hoặc không hợp lệ. Hãy quét mã mới.");
+                "QR đã được sử dụng, thu hồi, hết hạn hoặc không hợp lệ. Hãy quét mã mới tại quầy.");
         }
 
         var account = await _db.TaiKhoans
@@ -129,14 +129,14 @@ public sealed class AttendanceService
         // Yêu cầu gửi lặp không ghi lại giờ và không thêm nhật ký.
         if (payload.Loai == "Vào" && attendance?.GioVao != null)
         {
-            return attendance.GioRa != null
+            throw new AttendanceRuleException(attendance.GioRa != null
                 ? "Ca này đã quét ra và đóng lại. Không thể bắt đầu lại hoặc cộng nối giờ vào ca này."
-                : "Ca này đã ghi nhận giờ vào. Giữ nguyên giờ vào ban đầu.";
+                : "Ca này đã ghi nhận giờ vào. Giữ nguyên giờ vào ban đầu.");
         }
 
         if (payload.Loai == "Ra" && attendance?.GioRa != null)
         {
-            return "Ca này đã ghi nhận giờ ra. Không tạo bản ghi trùng.";
+            throw new AttendanceRuleException("Ca này đã ghi nhận giờ ra. Không tạo bản ghi trùng.");
         }
 
         if (assignment.TrangThai == "Hoàn thành")
@@ -238,6 +238,12 @@ public sealed class AttendanceService
             ThoiDiem = now
         });
 
+        // UPDATE có điều kiện là hàng rào cuối cùng: cùng một mã chỉ một
+        // transaction có thể nhận, kể cả nhiều nhân viên/quầy/máy chủ cùng quét.
+        // Nếu SaveChanges thất bại, transaction rollback cả trạng thái QR.
+        if (!await _qr.TryConsumeAsync(payload, accountId, assignmentId))
+            throw new AttendanceRuleException("QR vừa được sử dụng hoặc hết hạn. Hãy quét mã mới tại quầy.");
+
         await _db.SaveChangesAsync();
         await transaction.CommitAsync();
 
@@ -247,9 +253,10 @@ public sealed class AttendanceService
                 ? $"Đi trễ {AttendanceCalculator.FormatDuration(attendance.SoGiayDiTre ?? 0)}. Ghi nhận vi phạm chuyên cần."
                 : "Trong thời gian cho phép, không ghi vi phạm đi trễ.")
             : $"Đã ghi nhận ra ca lúc {now:HH:mm:ss}. " +
-              $"Thời gian thực tế: {AttendanceCalculator.FormatDuration(AttendanceCalculator.ActualElapsedSeconds(attendance, now))}. " +
-              $"Thời gian trong ca: {AttendanceCalculator.FormatDuration(attendance!.GiayDuocGhiNhan)}. " +
-              attendance!.KetQua;
+              attendance!.KetQua + ". " +
+              (attendance.DiTre
+                ? $"Đến trễ {AttendanceCalculator.FormatDuration(attendance.SoGiayDiTre ?? 0)}. {attendance.TrangThaiChuyenCan}."
+                : "Không vi phạm đi trễ.");
     }
 
     public async Task ReconcileAsync()
@@ -266,8 +273,8 @@ public sealed class AttendanceService
         var openRecords = await _db.ChamCongCas
             .Include(x => x.PhanCong)
                 .ThenInclude(x => x.MaCaNavigation)
-            // Đối soát cả ca từng được tính đủ theo ngưỡng cũ 95%.
-            .Where(x => !x.DaChot || x.DuCa || x.SoGiayDiTre == null)
+            // Tính lại cả dữ liệu từng bị loại ca do đến trễ hoặc bị cắt giờ.
+            // Giữ nguyên giờ quét và các quyết định miễn chuyên cần.
             .ToListAsync();
 
         foreach (var record in openRecords)

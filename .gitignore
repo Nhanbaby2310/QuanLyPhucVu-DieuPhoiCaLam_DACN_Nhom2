@@ -366,3 +366,4 @@ FodyWeavers.xsd
 .dotnet-cli/
 DACS_Nhom19/App_Data/keys/
 DACS_Nhom19/App_Data/dining-demo.db*
+.demo-https/

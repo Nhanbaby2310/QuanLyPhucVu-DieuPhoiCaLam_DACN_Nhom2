@@ -5,8 +5,14 @@ using DACS_Nhom19.Options;
 using DACS_Nhom19.Services.Scheduling;
 using Microsoft.AspNetCore.DataProtection;
 using DACS_Nhom19.Services.Attendance;
+using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
+// Chỉ tin proxy nội bộ theo danh sách loopback mặc định; không tin header từ mọi IP.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+});
 var keyDirectory = Path.Combine(builder.Environment.ContentRootPath, "App_Data", "keys");
 Directory.CreateDirectory(keyDirectory);
 builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
@@ -81,8 +87,6 @@ builder.Services
         options.LateGraceMinutes >= 0 &&
         options.LateGraceMinutes <= 1440 &&
         options.CheckOutLateMinutes >= 0 &&
-        options.FullShiftPercent > 0 &&
-        options.FullShiftPercent <= 100 &&
         options.ReconcileIntervalSeconds >= 10,
         "Cấu hình chấm công không hợp lệ.")
     .Validate(options =>
@@ -106,6 +110,7 @@ builder.Services.AddScoped<AttendanceService>();
 builder.Services.AddHostedService<AttendanceWorker>();
 
 var app = builder.Build();
+app.UseForwardedHeaders();
 
 
 if (app.Configuration.GetValue<bool>("DiningDemo"))

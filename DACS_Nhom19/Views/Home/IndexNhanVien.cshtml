@@ -4,8 +4,13 @@
     bool dat = Model.SoCaTrongTuan >= Model.SoCaToiThieuTuan && Model.TongGioTrongTuan >= Model.SoGioToiThieuTuan;
 }
 
+@section Scripts {
+    <partial name="_AttendanceAutoRefresh" />
+}
+
 <div class="alert alert-info small">
-    Số ca tính các ca đạt điều kiện đủ ca. Giờ ghi nhận gồm cả thời gian hợp lệ của ca thiếu thời lượng đã chốt.
+    Có đủ lượt vào/ra và làm đến hết giờ ca thì tính 1 ca theo lịch, kể cả đi trễ.
+    Giờ công cộng theo thời lượng ca; không yêu cầu làm bù hoặc cộng thêm giờ do ra muộn.
     Ca hoàn thành thủ công trước khi có chấm công vẫn được giữ theo thời lượng lịch cũ.
 </div>
 
