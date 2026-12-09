@@ -1,25 +1,171 @@
 @model IEnumerable<ChiTietGoiMon>
-@{ ViewData["Title"] = "Màn hình bếp"; }
-<div class="d-flex justify-content-between align-items-center mb-3"><h2>Màn hình bếp</h2><div><a asp-controller="MonAn" asp-action="Index" class="btn btn-outline-primary">Tình trạng món</a> <button type="button" class="btn btn-outline-secondary" onclick="location.reload()">Làm mới</button></div></div>
-<div class="row g-3">
-@foreach (var item in Model.Where(x => x.TrangThai is "Mới nhận" or "Đang làm" or "Sẵn sàng").OrderBy(x => x.PhieuGoiMon.GioGui))
+@{
+    ViewData["Title"] = "Màn hình bếp";
+    var choBatDau = Model.Where(x => x.TrangThai == "Mới nhận")
+        .OrderBy(x => x.PhieuGoiMon.GioGui).ThenBy(x => x.MaPhieu).ThenBy(x => x.MaChiTiet).ToList();
+    // CapNhatLuc của món Đang làm là thời điểm bấm Bắt đầu làm, đã có sẵn trong CSDL.
+    var dangLam = Model.Where(x => x.TrangThai == "Đang làm")
+        .OrderBy(x => x.CapNhatLuc).ThenBy(x => x.MaChiTiet).ToList();
+    var hangDoi = new[]
+    {
+        new { Id = "kitchen-waiting", Title = "Món chờ bắt đầu", Description = "Gửi bếp trước · hiển thị trước", Items = choBatDau, Waiting = true },
+        new { Id = "kitchen-cooking", Title = "Đang làm – chờ xong món", Description = "Bắt đầu làm trước · hiển thị trước", Items = dangLam, Waiting = false }
+    };
+}
+<style>
+    .kitchen-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:1rem; margin-bottom:1rem; }
+    .kitchen-heading h2 { margin:0; font-weight:700; letter-spacing:-.4px; }
+    .kitchen-heading p { margin:.35rem 0 0; color:#76808b; font-size:.88rem; }
+    .kitchen-toolbar { display:flex; flex-wrap:wrap; gap:.5rem; }
+    .kitchen-toolbar .btn { border:1px solid #e2ddd5; border-radius:9px; background:white; padding:.6rem .9rem; }
+    .kitchen-guide { display:flex; align-items:flex-start; gap:.6rem; padding:.8rem 1rem; margin-bottom:1rem; border:1px solid #e9e2d8; border-radius:10px; background:#fcfaf6; color:#656b74; font-size:.84rem; }
+    .kitchen-guide > i { color:#b8892e; flex-shrink:0; }
+    .kitchen-board .kitchen-column { --queue:#b48229; --queue-soft:#fbf4e5; --queue-border:#e9d9b7; }
+    .kitchen-board .kitchen-column.is-cooking { --queue:#187458; --queue-soft:#eaf5ef; --queue-border:#cce1d6; }
+    .kitchen-board .kitchen-panel { border:1px solid #e4dfd7; border-top:4px solid var(--queue); border-radius:14px; overflow:hidden; box-shadow:0 4px 14px rgba(43,28,15,.04); }
+    .kitchen-board .kitchen-panel-header { padding:1.1rem; border-bottom:1px solid #e8e3db; background:linear-gradient(115deg,#fff,var(--queue-soft)); }
+    .kitchen-board .kitchen-header-row { display:flex; align-items:center; gap:.8rem; }
+    .kitchen-board .kitchen-step { display:grid; place-items:center; flex-shrink:0; width:42px; height:42px; border-radius:12px; background:var(--queue-soft); border:1px solid var(--queue-border); color:var(--queue); font-size:1.25rem; }
+    .kitchen-board .kitchen-header-copy { min-width:0; flex:1; }
+    .kitchen-board .kitchen-header-copy h3 { margin:0; font-size:1.06rem; font-weight:700; }
+    .kitchen-board .kitchen-header-copy p { margin:.3rem 0 0; color:#76808b; font-size:.79rem; }
+    .kitchen-board .kitchen-count { display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:50px; padding:.25rem .55rem; color:var(--queue); background:white; border:1px solid var(--queue-border); border-radius:10px; }
+    .kitchen-board .kitchen-count strong { font-size:1.25rem; line-height:1.2; }
+    .kitchen-board .kitchen-count span { font-size:.65rem; white-space:nowrap; }
+    .kitchen-board .kitchen-list { display:flex; flex-direction:column; gap:.9rem; padding:1rem; max-height:66vh; overflow-y:auto; background:#faf9f7; scrollbar-width:thin; scrollbar-color:#c9c2b8 transparent; }
+    .kitchen-board .kitchen-item { padding:1rem; border:1px solid #e5e0d8; border-left:3px solid var(--queue); border-radius:11px; background:#fff; box-shadow:0 2px 6px rgba(30,25,20,.025); }
+    .kitchen-board .kitchen-meta { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; margin-bottom:.85rem; }
+    .kitchen-board .kitchen-table { padding:.28rem .65rem; background:#f7edef; color:#7b1f27; border:1px solid #eadadd; border-radius:7px; font-size:.84rem; font-weight:700; }
+    .kitchen-board .kitchen-ticket { color:#636b76; font-size:.8rem; font-weight:600; }
+    .kitchen-board .kitchen-position { margin-left:auto; color:#9b9994; font-size:.73rem; font-variant-numeric:tabular-nums; }
+    .kitchen-board .kitchen-dish { display:flex; align-items:flex-start; gap:.7rem; margin-bottom:.75rem; }
+    .kitchen-board .kitchen-quantity { flex-shrink:0; padding:.25rem .5rem; border-radius:7px; color:var(--queue); background:var(--queue-soft); font-weight:700; font-size:1.05rem; }
+    .kitchen-board .kitchen-dish h4 { margin:.2rem 0 0; font-size:1.12rem; line-height:1.4; font-weight:700; color:#3a2528; overflow-wrap:anywhere; }
+    .kitchen-board .kitchen-note { display:flex; gap:.5rem; margin:0 0 .8rem; padding:.6rem .75rem; color:#705e42; background:#fdf9ef; border-radius:7px; font-size:.83rem; }
+    .kitchen-board .kitchen-note i { flex-shrink:0; }
+    .kitchen-board .kitchen-note span { white-space:pre-wrap; overflow-wrap:anywhere; min-width:0; }
+    .kitchen-board .kitchen-times { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; margin-bottom:.8rem; }
+    .kitchen-board .kitchen-time { display:flex; flex-direction:column; gap:.25rem; padding:.55rem .7rem; border:1px solid #eeebe5; border-radius:7px; background:#fafaf8; min-width:0; }
+    .kitchen-board .kitchen-time-label { color:#858991; font-size:.7rem; }
+    .kitchen-board .kitchen-time time { font-size:.79rem; font-weight:600; color:#555d67; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+    .kitchen-board .kitchen-action-row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.6rem; }
+    .kitchen-board .kitchen-status { display:flex; align-items:center; gap:.4rem; color:var(--queue); font-size:.78rem; font-weight:600; }
+    .kitchen-board .kitchen-status::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--queue); }
+    .kitchen-board .kitchen-action .btn { border-radius:8px; font-size:.84rem; font-weight:600; padding:.55rem .95rem; }
+    .kitchen-board .kitchen-reject { padding-top:.75rem; margin-top:.85rem; border-top:1px dashed #e9e4dd; }
+    .kitchen-board .kitchen-reject-row { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; }
+    .kitchen-board .kitchen-reject input { flex:1 1 160px; min-width:0; font-size:.78rem; border-radius:7px; }
+    .kitchen-board .kitchen-reject button { font-size:.75rem; white-space:nowrap; border-radius:7px; }
+    .kitchen-board .kitchen-empty { padding:3rem 1rem; text-align:center; color:#858991; }
+    .kitchen-board .kitchen-empty i { display:block; margin-bottom:.7rem; font-size:2rem; color:var(--queue); opacity:.5; }
+    .kitchen-footnote { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; margin-top:.8rem; color:#858991; font-size:.76rem; }
+    @@media (max-width:600px) {
+        .kitchen-board .kitchen-panel-header { padding:.9rem; }
+        .kitchen-board .kitchen-list { padding:.7rem; }
+        .kitchen-board .kitchen-item { padding:.85rem; }
+        .kitchen-board .kitchen-times { grid-template-columns:1fr; }
+        .kitchen-board .kitchen-header-copy h3 { font-size:.98rem; }
+    }
+</style>
+<div class="kitchen-heading">
+    <div>
+        <h2>Màn hình bếp</h2>
+        <p>Theo dõi món theo thứ tự tiếp nhận và bắt đầu chế biến.</p>
+    </div>
+    <div class="kitchen-toolbar">
+        <a asp-controller="MonAn" asp-action="Index" class="btn btn-outline-primary"><i class="bi bi-journal-text me-1" aria-hidden="true"></i> Tình trạng món</a>
+        <button type="button" class="btn btn-outline-secondary" onclick="location.reload()"><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i> Làm mới</button>
+    </div>
+</div>
+<div class="kitchen-guide">
+    <i class="bi bi-info-circle" aria-hidden="true"></i>
+    <span>Bấm <strong>Bắt đầu làm</strong> để chuyển món sang phần Đang làm. Bấm <strong>Xong món</strong> để món rời màn hình bếp và hiển thị <strong>Sẵn sàng</strong> tại bàn ăn.</span>
+</div>
+<div class="row g-3 kitchen-board">
+@foreach (var queue in hangDoi)
 {
-    <div class="col-md-6 col-xl-4"><div class="card h-100"><div class="card-body">
-        <div class="d-flex justify-content-between"><strong>@item.PhieuGoiMon.LuotPhucVu.BanAn.TenBan</strong><small>@item.PhieuGoiMon.GioGui.ToString("HH:mm")</small></div>
-        <h4 class="mt-2">@item.SoLuong × @item.MonAn.TenMon</h4><p>@item.GhiChu</p><span class="badge bg-secondary">@item.TrangThai</span>
-        @if (item.TrangThai == "Mới nhận" || item.TrangThai == "Đang làm")
-        {
-            <div class="mt-3 d-flex gap-2">
-                <form asp-action="ChuyenTrangThai" asp-route-id="@item.MaChiTiet" method="post"><input type="hidden" name="trangThai" value="@(item.TrangThai == "Mới nhận" ? "Đang làm" : "Sẵn sàng")" /><button class="btn btn-success">@(item.TrangThai == "Mới nhận" ? "Bắt đầu làm" : "Xong món")</button></form>
+    <section class="col-12 col-xl-6 kitchen-column @(queue.Waiting ? "is-waiting" : "is-cooking")" id="@queue.Id" aria-labelledby="@(queue.Id + "-title")">
+        <div class="card kitchen-panel">
+            <div class="kitchen-panel-header">
+                <div class="kitchen-header-row">
+                    <div class="kitchen-step" aria-hidden="true"><i class="bi @(queue.Waiting ? "bi-hourglass-split" : "bi-fire")"></i></div>
+                    <div class="kitchen-header-copy">
+                        <h3 id="@(queue.Id + "-title")">@(queue.Waiting ? "1." : "2.") @queue.Title</h3>
+                        <p>@queue.Description</p>
+                    </div>
+                    <div class="kitchen-count" aria-label="@($"{queue.Items.Count} lượt món")"><strong>@queue.Items.Count</strong><span>lượt món</span></div>
+                </div>
             </div>
-            <form asp-action="ChuyenTrangThai" asp-route-id="@item.MaChiTiet" method="post" class="mt-2"><input type="hidden" name="trangThai" value="Không thể làm" /><input name="lyDo" maxlength="255" required placeholder="Lý do không thể làm" class="form-control mb-2" /><button class="btn btn-outline-danger">Báo không thể làm</button></form>
-        }
-    </div></div></div>
+            <div class="kitchen-list">
+                @if (queue.Items.Count == 0)
+                {
+                    <div class="kitchen-empty">
+                        <i class="bi bi-check2-circle" aria-hidden="true"></i>
+                        @(queue.Waiting ? "Không có món chờ bắt đầu." : "Chưa có món đang làm.")
+                    </div>
+                }
+                @for (var index = 0; index < queue.Items.Count; index++)
+                {
+                    var item = queue.Items[index];
+                    <article class="kitchen-item" data-item-id="@item.MaChiTiet" data-status="@item.TrangThai">
+                        <div class="kitchen-meta">
+                            <span class="kitchen-table">@item.PhieuGoiMon.LuotPhucVu.BanAn.TenBan</span>
+                            <span class="kitchen-ticket"><i class="bi bi-receipt me-1" aria-hidden="true"></i>Phiếu #@item.MaPhieu</span>
+                            <span class="kitchen-position" aria-label="@($"Thứ tự {index + 1}")">@((index + 1).ToString("00"))</span>
+                        </div>
+                        <div class="kitchen-dish">
+                            <span class="kitchen-quantity">@item.SoLuong ×</span>
+                            <h4>@item.MonAn.TenMon</h4>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(item.GhiChu))
+                        {
+                            <p class="kitchen-note"><i class="bi bi-chat-left-text" aria-hidden="true"></i><span>@item.GhiChu</span></p>
+                        }
+                        <div class="kitchen-times">
+                            <div class="kitchen-time">
+                                <span class="kitchen-time-label"><i class="bi bi-calendar3 me-1" aria-hidden="true"></i>Gửi bếp</span>
+                                <time data-time-kind="sent" datetime="@item.PhieuGoiMon.GioGui.ToString("yyyy-MM-ddTHH:mm:ss")">@item.PhieuGoiMon.GioGui.ToString("dd/MM/yyyy HH:mm:ss")</time>
+                            </div>
+                            @if (!queue.Waiting)
+                            {
+                                <div class="kitchen-time">
+                                    <span class="kitchen-time-label"><i class="bi bi-play-circle me-1" aria-hidden="true"></i>Bắt đầu làm</span>
+                                    <time data-time-kind="started" datetime="@item.CapNhatLuc.ToString("yyyy-MM-ddTHH:mm:ss")">@item.CapNhatLuc.ToString("dd/MM/yyyy HH:mm:ss")</time>
+                                </div>
+                            }
+                        </div>
+                        <div class="kitchen-action-row">
+                            <span class="kitchen-status">@item.TrangThai</span>
+                            <form asp-action="ChuyenTrangThai" asp-route-id="@item.MaChiTiet" method="post" class="kitchen-action">
+                                <input type="hidden" name="trangThai" value="@(queue.Waiting ? "Đang làm" : "Sẵn sàng")" />
+                                <button type="submit" class="btn btn-success"><i class="bi @(queue.Waiting ? "bi-play-fill" : "bi-check2") me-1" aria-hidden="true"></i>@(queue.Waiting ? "Bắt đầu làm" : "Xong món")</button>
+                            </form>
+                        </div>
+                        <form asp-action="ChuyenTrangThai" asp-route-id="@item.MaChiTiet" method="post" class="kitchen-reject">
+                            <input type="hidden" name="trangThai" value="Không thể làm" />
+                            <div class="kitchen-reject-row">
+                                <input name="lyDo" maxlength="255" required placeholder="Lý do không thể làm" aria-label="Lý do không thể làm @item.MonAn.TenMon" class="form-control" />
+                                <button type="submit" class="btn btn-outline-danger btn-sm">Báo không thể làm</button>
+                            </div>
+                        </form>
+                    </article>
+                }
+            </div>
+        </div>
+    </section>
 }
 </div>
+<div class="kitchen-footnote"><span><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Tự làm mới sau 15 giây khi bạn không nhập lý do không thể làm.</span><span>Ngày giờ hiển thị theo Việt Nam.</span></div>
 <script>
-    // Cập nhật đơn mới khi bếp không nhập lý do từ chối.
-    setInterval(() => {
-        if (document.activeElement?.tagName !== 'INPUT') location.reload();
-    }, 15000);
+    (() => {
+        let submitting = false;
+        document.querySelectorAll('.kitchen-board form').forEach(form => {
+            form.addEventListener('submit', () => { submitting = true; });
+        });
+        setInterval(() => {
+            const editing = document.activeElement?.matches('input, textarea, select');
+            const hasReason = [...document.querySelectorAll('.kitchen-reject input[name="lyDo"]')].some(input => input.value.trim().length > 0);
+            if (!document.hidden && !submitting && !editing && !hasReason) location.reload();
+        }, 15000);
+    })();
 </script>

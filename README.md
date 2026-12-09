@@ -247,14 +247,15 @@ Bộ kiểm tra QR bao gồm dùng một lần giữa nhiều tài khoản, lưu
 
 Phiên bản hiện tại tập trung vào điều phối ca làm, chấm công QR và quy trình phục vụ bàn – bếp; **chưa bao gồm** nghiệp vụ thanh toán, xuất hóa đơn tài chính và quản lý tồn kho nguyên liệu.
 
-## Kế hoạch nâng cấp bếp và bàn giao món — chưa triển khai
+## Điều chỉnh hiển thị bếp — ngày 09/12/2026
 
-Ghi nhận ngày 08/12/2026. Người dùng yêu cầu lưu kế hoạch và chỉ triển khai khi có yêu cầu tiếp tục.
+Phạm vi chỉ sửa màn hình Món cần làm thành hai phần, dùng dữ liệu và các thao tác hiện có:
 
-- Màn hình bếp có ba tab: Cần chế biến (Mới nhận và Đang làm), Chờ phục vụ, Lịch sử. Món sẵn sàng rời hàng đợi chế biến sau khi máy chủ lưu thành công.
-- Mới nhận/Đang làm ưu tiên theo thời điểm gửi bếp, có thứ tự phụ ổn định; cho phép xử lý nhiều món song song. Chờ phục vụ ưu tiên thời điểm làm xong.
-- Thẻ món hiển thị bàn, mã phiếu, món, số lượng, ghi chú, giờ gửi và thời gian chờ.
-- Nút Xong món – báo phục vụ chuyển sang Sẵn sàng và thông báo cho nhóm phục vụ/quản lý đang mở web. Có mục Món chờ mang ra, số lượng chờ và tùy chọn bật/tắt âm báo; không phát lại âm báo liên tục khi tải trang.
-- Nhân viên mang món đến khách rồi xác nhận Đã phục vụ; đọc thông báo không tự hoàn tất. Trạng thái và lịch sử vẫn lưu trong CSDL, danh sách chờ được khôi phục khi kết nối lại. Không thể làm cũng thông báo kèm lý do.
-- Dự kiến dùng SignalR để cập nhật phần thay đổi, giữ danh sách order đang nhập. Trước mắt thông báo theo nhóm phục vụ; chưa có nghiệp vụ phân nhân viên cố định phụ trách từng bàn.
+- Món chờ bắt đầu: chỉ hiển thị Mới nhận, sắp theo thời điểm gửi bếp rồi mã phiếu/dòng món để giữ thứ tự ổn định.
+- Đang làm – chờ xong món: chỉ hiển thị Đang làm, sắp theo thời điểm bắt đầu (CapNhatLuc đã có sẵn). Bấm Bắt đầu làm chuyển món từ phần thứ nhất sang phần thứ hai.
+- Bấm Xong món vẫn chuyển sang Sẵn sàng như trước. Món rời màn hình bếp và tiếp tục hiển thị trạng thái Sẵn sàng cùng nút Đã phục vụ tại trang bàn ăn hiện có.
+- Thẻ món hiển thị bàn, số phiếu, số thứ tự trong danh sách và ngày giờ gửi bếp đầy đủ theo định dạng dd/MM/yyyy HH:mm:ss; món Đang làm hiển thị thêm ngày giờ bắt đầu. Hai khung dùng màu vàng/xanh, số lượng chờ và vùng cuộn riêng; chỉ điều chỉnh trình bày.
+- Giữ thao tác Không thể làm và cơ chế làm mới 15 giây; tạm dừng làm mới khi đang nhập hoặc còn lý do chưa gửi.
+
+Không triển khai kế hoạch mở rộng thông báo/SignalR trước đây. Không thêm database, bảng, cột, ràng buộc hoặc trạng thái; không thay đổi trang bàn ăn và phần QR.
 
