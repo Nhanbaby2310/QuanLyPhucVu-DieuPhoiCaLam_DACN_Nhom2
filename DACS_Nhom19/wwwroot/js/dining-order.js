@@ -121,6 +121,12 @@
             save();
         } finally {sending=false;controls();}
     });
+    const closeTableForm = root.querySelector('form[action*="/BanAn/DongBan/"]');
+    closeTableForm?.addEventListener('submit', event => {
+        if ((rows.length || uncertain) && !window.confirm('Danh sách còn món chưa gửi hoặc chưa được xác nhận. Đóng bàn sẽ bỏ danh sách này. Bạn có muốn tiếp tục?')) {
+            event.preventDefault();
+        }
+    });
     render();
     if(uncertain)tell('Lần gửi trước chưa nhận được xác nhận. Bấm “Gửi lại / kiểm tra kết quả” trước khi sửa danh sách.',true);
     setInterval(()=>{

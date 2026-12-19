@@ -16,7 +16,14 @@
         <label asp-for="MatKhau" class="form-label">
             <i class="bi bi-lock"></i> @(isEdit ? "Mật khẩu mới (để trống nếu không đổi)" : "Mật khẩu")
         </label>
-        <input asp-for="MatKhau" type="password" class="form-control" autocomplete="new-password" />
+        @if (isEdit)
+        {
+            <input name="MatKhau" id="MatKhau" type="password" class="form-control" autocomplete="new-password" />
+        }
+        else
+        {
+            <input asp-for="MatKhau" type="password" class="form-control" autocomplete="new-password" />
+        }
         <span asp-validation-for="MatKhau" class="text-danger small"></span>
         <small class="text-muted">Tối thiểu 6 ký tự. Sẽ được mã hóa trước khi lưu.</small>
     </div>

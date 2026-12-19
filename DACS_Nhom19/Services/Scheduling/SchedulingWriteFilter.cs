@@ -45,11 +45,14 @@ public sealed class SchedulingWriteFilter : IAsyncActionFilter
         }
 
         await using var transaction =
-            await _db.Database.BeginTransactionAsync();
+            await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
 
         // Các thao tác ghi lịch trong ứng dụng phải dùng chung
         // đúng tên tài nguyên khóa này.
-        await _db.Database.ExecuteSqlRawAsync(
+        // SQLite acquires its write lock through the serializable transaction.
+        // sp_getapplock is specific to SQL Server.
+        if (_db.Database.IsSqlServer())
+            await _db.Database.ExecuteSqlRawAsync(
             """
             DECLARE @LockResult int;
 

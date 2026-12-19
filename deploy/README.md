@@ -34,6 +34,8 @@ systemctl restart ecopettoys
 
 Code: `/var/www/ecopettoys/app`. Dữ liệu SQLite và khóa: `/var/www/ecopettoys/data`; `app/App_Data` liên kết tới thư mục này. Sao lưu toàn bộ thư mục data khi service đã dừng để giữ DB và khóa nhất quán. Không ghi đè data khi cập nhật code.
 
+VPS đặt `DiningDemoInitialize=false`: chỉ sử dụng SQLite hiện có, không EnsureCreated, nâng cấp schema hay seed khi khởi động. Khi tạo database demo mới ở local có thể bật lại tùy chọn này. Bản sửa tương thích SQLite nằm trong code; không cần chạy script SQL hoặc đổi database.
+
 Đây là môi trường demo theo yêu cầu; tài khoản và mật khẩu thử nghiệm nằm trong workbook `outputs/test-data/TaiKhoan_Test.xlsx`. Không nhập dữ liệu cá nhân thực. Seed chỉ chạy một lần trong DB demo; các lần restart giữ nguyên thao tác đã test. Tên nhân viên, số điện thoại, món và giá đều giả lập theo xác nhận của người dùng.
 
 ## Project skills và MCP

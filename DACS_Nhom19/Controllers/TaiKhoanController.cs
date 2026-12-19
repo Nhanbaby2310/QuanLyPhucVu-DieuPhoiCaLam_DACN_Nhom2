@@ -105,6 +105,8 @@ namespace DACS_Nhom19.Controllers
 
             // Hash mật khẩu trước khi lưu
             taiKhoan.MatKhau = PasswordHelper.Hash(taiKhoan.MatKhau);
+            // Supply the timestamp without changing defaults in existing databases.
+            taiKhoan.NgayTao = DiningClock.VietnamNow;
 
             _context.TaiKhoans.Add(taiKhoan);
             await _context.SaveChangesAsync();

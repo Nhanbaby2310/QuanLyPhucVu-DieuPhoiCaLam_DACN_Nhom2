@@ -6,6 +6,8 @@ using DACS_Nhom19.Services.Scheduling;
 using Microsoft.AspNetCore.DataProtection;
 using DACS_Nhom19.Services.Attendance;
 using Microsoft.AspNetCore.HttpOverrides;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication;
 
 var builder = WebApplication.CreateBuilder(args);
 // Chỉ tin proxy nội bộ theo danh sách loopback mặc định; không tin header từ mọi IP.
@@ -53,6 +55,19 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.LoginPath = "/Account/Login";
         options.AccessDeniedPath = "/Account/AccessDenied";
         options.LogoutPath = "/Account/Logout";
+        options.Events.OnValidatePrincipal = async context =>
+        {
+            var db = context.HttpContext.RequestServices.GetRequiredService<ApplicationDbContext>();
+            var id = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+            var role = context.Principal?.FindFirstValue(ClaimTypes.Role);
+            if (!int.TryParse(id, out var accountId) ||
+                !await db.TaiKhoans.AnyAsync(x => x.MaTaiKhoan == accountId &&
+                    x.TrangThai == "Hoạt động" && x.MaVaiTroNavigation.TenVaiTro == role))
+            {
+                context.RejectPrincipal();
+                await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            }
+        };
     });
 
 builder.Services.AddAuthorization();
@@ -113,7 +128,8 @@ var app = builder.Build();
 app.UseForwardedHeaders();
 
 
-if (app.Configuration.GetValue<bool>("DiningDemo"))
+if (app.Configuration.GetValue<bool>("DiningDemo") &&
+    app.Configuration.GetValue("DiningDemoInitialize", true))
 {
     await using var scope = app.Services.CreateAsyncScope();
     await DiningDemoSeeder.SeedAsync(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());

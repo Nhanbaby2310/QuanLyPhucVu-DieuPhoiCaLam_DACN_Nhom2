@@ -29,6 +29,7 @@ public class BanAnController : Controller
     [HttpPost, ValidateAntiForgeryToken, Authorize(Roles = "Admin,Quản lý")]
     public async Task<IActionResult> Create(BanAn form)
     {
+        form.TenBan = form.TenBan?.Trim() ?? "";
         if (await _db.BanAns.AnyAsync(x => x.TenBan == form.TenBan))
             ModelState.AddModelError(nameof(form.TenBan), "Tên bàn đã tồn tại.");
         if (!ModelState.IsValid) return View(form);
@@ -47,6 +48,7 @@ public class BanAnController : Controller
     [HttpPost, ValidateAntiForgeryToken, Authorize(Roles = "Admin,Quản lý")]
     public async Task<IActionResult> Edit(int id, BanAn form)
     {
+        form.TenBan = form.TenBan?.Trim() ?? "";
         await using var transaction = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var table = await _db.BanAns.FindAsync(id);
         if (table == null) return NotFound();

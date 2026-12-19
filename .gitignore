@@ -370,3 +370,5 @@ DACS_Nhom19/App_Data/dining-demo.db*
 DACS_Nhom19/App_Data/*.db*
 qa/app*.log
 outputs/**/*.inspect.ndjson
+qa/vps-fix/*.log
+qa/full-review/*.log
