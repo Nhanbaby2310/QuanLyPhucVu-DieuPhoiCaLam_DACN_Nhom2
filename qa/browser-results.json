@@ -1,0 +1,212 @@
+[
+  {
+    "user": "demo_admin",
+    "path": "/ChamCong/QuetQr",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "demo_admin",
+    "path": "/ChamCong",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "demo_admin",
+    "path": "/ChamCong/ManHinhQr",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "demo_admin",
+    "path": "/NhanVien",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "demo_admin",
+    "path": "/CaLam",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "demo_admin",
+    "path": "/PhanCongCa",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "demo_admin",
+    "path": "/PhanCongCa/Calendar",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "demo_admin",
+    "path": "/BanAn",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "demo_admin",
+    "path": "/Bep",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "demo_admin",
+    "path": "/MonAn",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "demo_admin",
+    "path": "/DangKyCa",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "demo_admin",
+    "path": "/ThongKe/TongHop",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "demo_admin",
+    "path": "/TaiKhoan",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "test_manager",
+    "path": "/ChamCong/QuetQr",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "test_manager",
+    "path": "/ChamCong",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "test_manager",
+    "path": "/ChamCong/ManHinhQr",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "test_manager",
+    "path": "/NhanVien",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "test_manager",
+    "path": "/CaLam",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "test_manager",
+    "path": "/PhanCongCa",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "test_manager",
+    "path": "/PhanCongCa/Calendar",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "test_manager",
+    "path": "/BanAn",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "test_manager",
+    "path": "/Bep",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "test_manager",
+    "path": "/MonAn",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "test_manager",
+    "path": "/DangKyCa",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "test_manager",
+    "path": "/ThongKe/TongHop",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "test_kitchen",
+    "path": "/ChamCong/QuetQr",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "test_kitchen",
+    "path": "/ChamCong",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "test_kitchen",
+    "path": "/Bep",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "test_kitchen",
+    "path": "/MonAn",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "test_staff01",
+    "path": "/ChamCong/QuetQr",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "test_staff01",
+    "path": "/ChamCong",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "test_staff01",
+    "path": "/BanAn",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "test_staff01",
+    "path": "/DangKyCa",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "test_staff01",
+    "path": "/ThongKe/CaNhan",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "user": "test_staff01",
+    "path": "/DangKyCa/Create",
+    "status": 200,
+    "errors": []
+  }
+]

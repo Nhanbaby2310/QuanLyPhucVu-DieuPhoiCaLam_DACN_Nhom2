@@ -1,0 +1,21 @@
+const {createRequire}=require('node:module');
+const req=createRequire('C:/Users/Admin/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/package.json');
+const {chromium}=req('playwright');
+const fs=require('node:fs');
+(async()=>{
+ const browser=await chromium.launch({channel:'chrome',headless:true});
+ const page=await browser.newPage(); const checks=[];
+ await page.goto('http://127.0.0.1:5092/Account/Login');
+ await page.locator('[name=TenDangNhap]').fill('test_staff01'); await page.locator('[name=MatKhau]').fill('wrong-password');
+ await page.locator('button[type=submit]').click();
+ if(!await page.getByText('Tên đăng nhập hoặc mật khẩu không đúng.').isVisible()) throw Error('Invalid login not rejected'); checks.push('Invalid login rejected');
+ await page.locator('[name=MatKhau]').fill('Demo123!'); await Promise.all([page.waitForURL('**/Home'),page.locator('button[type=submit]').click()]).catch(async()=>{if(page.url().includes('Login'))throw Error('Login failed')});
+ await page.goto('http://127.0.0.1:5092/TaiKhoan'); if(!page.url().includes('AccessDenied'))throw Error('Employee reached accounts'); checks.push('Employee account administration denied');
+ await page.goto('http://127.0.0.1:5092/BanAn');
+ await Promise.all([page.waitForURL('**/GoiMon/Ban/**'),page.getByRole('button',{name:'Mở bàn',exact:true}).first().click()]); checks.push('Employee opened free table');
+ await page.locator('#MaMon').selectOption({index:0}); await page.locator('#SoLuong').fill('2'); await page.locator('#GhiChu').fill('QA ít cay'); await page.locator('#addDishButton').click();
+ if(await page.locator('#draftRows tr').count()!==1)throw Error('Draft missing'); checks.push('Added two portions to basket');
+ await page.locator('#sendOrderButton').click(); await page.waitForTimeout(1200);
+ if(!await page.getByText('QA ít cay',{exact:false}).count())throw Error('Order missing'); checks.push('Submitted order to kitchen');
+ await page.screenshot({path:'qa/order-flow.png',fullPage:true});fs.writeFileSync('qa/order-results.json',JSON.stringify(checks,null,2));console.log(checks);await browser.close();
+})().catch(e=>{console.error(e);process.exit(1)});

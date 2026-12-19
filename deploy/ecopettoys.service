@@ -1,0 +1,24 @@
+[Unit]
+Description=Restaurant test application - ecopettoys
+After=network.target
+
+[Service]
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/ecopettoys/app
+ExecStart=/var/www/ecopettoys/app/DACS_Nhom19
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=ASPNETCORE_URLS=http://127.0.0.1:5095
+Environment=DiningDemo=true
+Environment=DiningDemoFile=restaurant-test.db
+Environment=Attendance__PublicBaseUrl=https://ecopettoys.io.vn
+Environment=Logging__LogLevel__Default=Warning
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/www/ecopettoys/data
+
+[Install]
+WantedBy=multi-user.target

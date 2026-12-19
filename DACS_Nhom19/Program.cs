@@ -41,7 +41,7 @@ builder.Services.AddControllersWithViews(options =>
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
 {
     if (builder.Configuration.GetValue<bool>("DiningDemo"))
-        options.UseSqlite($"Data Source={Path.Combine(builder.Environment.ContentRootPath, "App_Data", "dining-demo.db")}");
+        options.UseSqlite($"Data Source={Path.Combine(builder.Environment.ContentRootPath, "App_Data", builder.Configuration["DiningDemoFile"] ?? "dining-demo.db")}");
     else
         options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"));
 });
@@ -117,6 +117,7 @@ if (app.Configuration.GetValue<bool>("DiningDemo"))
 {
     await using var scope = app.Services.CreateAsyncScope();
     await DiningDemoSeeder.SeedAsync(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+    await ExtendedDemoSeeder.SeedAsync(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
 }
 
 // Configure the HTTP request pipeline.
