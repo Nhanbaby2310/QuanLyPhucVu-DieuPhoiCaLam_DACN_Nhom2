@@ -169,24 +169,7 @@ namespace DACS_Nhom19.Controllers
                          && x.TrangThai == "Hoàn thành")
                 .ToListAsync();
 
-            var caSapToi = await _context.PhanCongCas
-                .Include(x => x.MaCaNavigation)
-                .Include(x => x.ChamCong)
-                .Where(x => x.MaNhanVien == nhanVien.MaNhanVien
-                         && x.NgayLam >= today
-                         && x.TrangThai != "Đã hủy"
-                         && x.TrangThai != "Hoàn thành")
-                .OrderBy(x => x.NgayLam)
-                .ThenBy(x => x.MaCaNavigation.GioBatDau)
-                .Take(5)
-                .ToListAsync();
-
-            var dangKyCuaToi = await _context.DangKyCas
-                .Include(x => x.MaCaNavigation)
-                .Where(x => x.MaNhanVien == nhanVien.MaNhanVien)
-                .OrderByDescending(x => x.NgayDangKy)
-                .Take(5)
-                .ToListAsync();
+            var lichLam = await LoadLichLamCuaToiAsync(nhanVien, today);
 
             var vm = new NhanVienDashboardViewModel
             {
@@ -198,15 +181,63 @@ namespace DACS_Nhom19.Controllers
                 TongGioTrongTuan = phanCongTuan.Sum(AttendanceCalculator.RecognizedHours),
                 SoCaChoDuyet = await _context.DangKyCas.CountAsync(x =>
                     x.MaNhanVien == nhanVien.MaNhanVien && x.TrangThai == "Chờ duyệt"),
-                SoCaSapToi = caSapToi.Count,
+                SoCaSapToi = lichLam.CaSapToi.Count,
                 SoCaToiThieuTuan = nhanVien.SoCaToiThieuTuan,
                 SoGioToiThieuTuan = nhanVien.SoGioToiThieuTuan,
-                CaSapToi = caSapToi,
-                DangKyCuaToi = dangKyCuaToi
+                CaSapToi = lichLam.CaSapToi,
+                DangKyCuaToi = lichLam.DangKySapToi
             };
 
             return View("IndexNhanVien", vm);
         }
+
+        [Authorize(Roles = "Nhân viên")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        public async Task<IActionResult> LichLamCuaToi()
+        {
+            if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var accountId))
+                return Forbid();
+
+            // Luôn lấy nhân viên từ tài khoản đăng nhập, không nhận mã nhân viên từ URL.
+            var nhanVien = await _context.NhanViens.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.MaTaiKhoan == accountId);
+            if (nhanVien == null)
+                return View("NhanVienChuaLienKet");
+
+            return View(await LoadLichLamCuaToiAsync(nhanVien,
+                DateOnly.FromDateTime(AttendanceCalculator.VietnamNow)));
+        }
+
+        private async Task<LichLamCuaToiViewModel> LoadLichLamCuaToiAsync(NhanVien nhanVien, DateOnly today)
+        {
+            var caSapToi = await _context.PhanCongCas.AsNoTracking()
+                .Include(x => x.MaCaNavigation)
+                .Include(x => x.ChamCong)
+                .Where(x => x.MaNhanVien == nhanVien.MaNhanVien && x.NgayLam >= today
+                         && (x.TrangThai == "Đã phân công" || x.TrangThai == "Đổi ca"))
+                .OrderBy(x => x.NgayLam)
+                .ThenBy(x => x.MaCaNavigation.GioBatDau)
+                .ThenBy(x => x.MaPhanCong)
+                .ToListAsync();
+
+            var dangKySapToi = await _context.DangKyCas.AsNoTracking()
+                .Include(x => x.MaCaNavigation)
+                .Where(x => x.MaNhanVien == nhanVien.MaNhanVien && x.NgayLam >= today)
+                .OrderBy(x => x.NgayLam)
+                .ThenBy(x => x.MaCaNavigation.GioBatDau)
+                .ThenBy(x => x.MaDangKy)
+                .ToListAsync();
+
+            return new LichLamCuaToiViewModel
+            {
+                HoTen = nhanVien.HoTen,
+                MaNhanVienCode = nhanVien.MaNhanVienCode,
+                TuNgay = today,
+                CaSapToi = caSapToi,
+                DangKySapToi = dangKySapToi
+            };
+        }
+
         public IActionResult Privacy() => View();
 
         [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]

@@ -2,6 +2,17 @@
     ViewData["Title"] = "Lịch phân công ca";
 }
 
+<style>
+    #calendar .fc-header-toolbar { flex-wrap: wrap; gap: .75rem; }
+    #calendar .fc-toolbar-title { font-size: 1.25rem; }
+    @@media (max-width: 1199px) {
+        #calendar .fc-header-toolbar .fc-toolbar-chunk:nth-child(2) {
+            order: -1;
+            width: 100%;
+        }
+    }
+</style>
+
 <div class="page-header">
     <div>
         <h2 class="page-title"><i class="bi bi-calendar3-week"></i> Lịch phân công ca</h2>
@@ -34,14 +45,24 @@
 
             const calendar = new FullCalendar.Calendar(calendarEl, {
                 initialView: 'timeGridWeek',
+                initialDate: '@ViewBag.HomNay',
+                now: '@ViewBag.HomNay',
                 locale: 'vi',
                 firstDay: 1,
                 height: 'auto',
                 slotMinTime: '06:00:00',
                 slotMaxTime: '24:00:00',
                 allDaySlot: false,
+                customButtons: {
+                    currentWeek: {
+                        text: 'Tuần hiện tại',
+                        click: function () {
+                            calendar.changeView('timeGridWeek', '@ViewBag.HomNay');
+                        }
+                    }
+                },
                 headerToolbar: {
-                    left: 'prev,next today',
+                    left: 'prev,next currentWeek',
                     center: 'title',
                     right: 'dayGridMonth,timeGridWeek,timeGridDay,listWeek'
                 },

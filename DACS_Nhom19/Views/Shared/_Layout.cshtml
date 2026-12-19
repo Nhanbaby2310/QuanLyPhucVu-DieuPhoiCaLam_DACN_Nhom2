@@ -84,6 +84,15 @@
                         </a>
                     </li>
 
+                    @if (User.IsInRole("Nhân viên"))
+                    {
+                        <li>
+                            <a class="@NavClass("Home", "LichLamCuaToi")" asp-controller="Home" asp-action="LichLamCuaToi">
+                                <i class="bi bi-calendar3-week"></i> Lịch làm của tôi
+                            </a>
+                        </li>
+                    }
+
                     @if (User.IsInRole("Admin") || User.IsInRole("Quản lý"))
                     {
                         <li class="nav-section">Quản lý</li>

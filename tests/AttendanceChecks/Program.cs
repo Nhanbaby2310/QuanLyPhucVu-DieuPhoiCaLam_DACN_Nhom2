@@ -185,6 +185,7 @@ await ShiftAttendanceChecks.RunAsync(Check);
 await SingleUseQrChecks.RunAsync(Check);
 AttendancePublicUrlChecks.Run(Check);
 await DiningBatchChecks.RunAsync(Check);
+await ScheduleDisplayChecks.RunAsync(Check);
 Console.WriteLine($"All {checks} checks passed. Only isolated in-memory databases were used.");
 
 sealed class MemoryTempData : ITempDataProvider
