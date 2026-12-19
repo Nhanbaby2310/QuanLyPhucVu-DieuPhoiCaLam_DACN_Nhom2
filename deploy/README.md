@@ -1,8 +1,8 @@
-# ecopettoys.io.vn — môi trường kiểm thử
+# ecopettoys.io.vn — triển khai VPS
 
 Ứng dụng đã triển khai tại VPS 180.93.48.106 (Ubuntu x64), service `ecopettoys`, cổng loopback 5095. Nginx chỉ định tên miền riêng; website xaydungbaoloc.click được kiểm tra vẫn trả 200.
 
-## DNS cần cấu hình
+## DNS đã cấu hình
 
 | Loại | Tên | Giá trị | TTL |
 |---|---|---|---|
@@ -11,7 +11,9 @@
 
 Xóa bản ghi A/AAAA/CNAME cũ xung đột của chính hai hostname này. Nếu dùng Cloudflare, chọn DNS only trong lúc cấp chứng chỉ.
 
-Sau khi DNS phân giải đúng, chạy trên VPS:
+HTTPS đã được cấp bằng Let's Encrypt cho cả hai hostname. HTTP chuyển hướng sang HTTPS. Chứng chỉ hiện tại hết hạn ngày 2027-03-19 và Certbot đã cấu hình tự động gia hạn. Trang đăng nhập HTTPS trả 200 khi kiểm tra từ máy người dùng. Kiểm thử nghiệp vụ chạy local; VPS phục vụ ứng dụng qua tên miền.
+
+Các lệnh quản lý chứng chỉ trên VPS:
 
 ```sh
 certbot --nginx -d ecopettoys.io.vn -d www.ecopettoys.io.vn --redirect
@@ -20,7 +22,7 @@ systemctl reload nginx
 certbot renew --dry-run
 ```
 
-HTTPS cần cho camera QR trên điện thoại. Trước bước này HTTP đã sẵn sàng nhưng HTTPS chưa được cấu hình.
+HTTPS đã sẵn sàng cho camera QR trên điện thoại; quyền camera và thiết bị thật vẫn cần kiểm tra trên điện thoại của người dùng.
 
 ## Vận hành
 
@@ -45,4 +47,4 @@ Skill nằm trong `.agents/skills`. Chrome DevTools được sao chép từ repo
 - 31 kiểm tra JavaScript scanner đạt.
 - 36 lượt mở trang trên Chrome qua Admin, Quản lý, Bếp, Nhân viên trả 200, không có pageerror. Kết quả chi tiết ở qa/browser-results.json.
 - VPS có 10 nhân viên, 30 món, 20 bàn, 176 phân công, 36 dòng gọi món khi triển khai.
-- Chưa kiểm tra camera thật hoặc HTTPS vì chờ DNS.
+- HTTPS trả 200, HTTP chuyển hướng 301; chưa kiểm tra camera điện thoại thật.
