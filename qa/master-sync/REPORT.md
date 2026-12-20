@@ -42,3 +42,9 @@ Chưa quét bằng camera điện thoại vật lý, chưa kiểm tra tải lớ
 ## Triển khai
 
 Gói Linux loại hoàn toàn `App_Data`. VPS tiếp tục dùng `/var/www/ecopettoys/data`, `DiningDemoInitialize=false` và content root ổn định. Sao lưu database đang dùng trước khi đổi bản chạy. Không chạy SQL/migration/seed; không ghi đè dữ liệu người dùng.
+
+Đã triển khai tại `/var/www/ecopettoys/releases/deloy-test-20261220`. Backup trước thay code: `/var/www/ecopettoys/backups/pre-master-sync-20261220.db`; bản code trước đó vẫn được giữ để rollback.
+
+Đối chiếu sau triển khai: schema không đổi, số dòng mọi bảng không đổi; giá trị nghiệp vụ giữ nguyên. Chỉ `ChamCongCa.CapNhatLuc` được tác vụ nền hiện có cập nhật. HTTPS tên miền chính và www trả 200; xaydungbaoloc.click trả 200; service active, Nginx hợp lệ và không có error mới khi kiểm tra log khởi động. Chrome DevTools MCP mở trang HTTPS thật để xác nhận bản giao diện mới; không đăng nhập hoặc tạo dữ liệu test trên VPS.
+
+Remote đã đổi tên nhánh thành `deloy-test`, bỏ tên nhánh cũ sau khi push nhánh mới thành công. Master vẫn là `79f20f6`; không merge ngược hoặc push vào master.
