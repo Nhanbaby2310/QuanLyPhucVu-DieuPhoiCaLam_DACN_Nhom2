@@ -29,7 +29,7 @@ namespace DACS_Nhom19.Controllers
         // 1. DANH SÁCH PHÂN CÔNG CA
 
         // =========================================
-        public async Task<IActionResult> Index(string keyword, string ngayLam, int? maCa, string trangThai)
+        public async Task<IActionResult> Index(string keyword, string ngayLam, int? maCa, string trangThai, bool tuanHienTai = false)
         {
             var query = _context.PhanCongCas
                 .Include(x => x.MaNhanVienNavigation)
@@ -48,7 +48,17 @@ namespace DACS_Nhom19.Controllers
             }
 
 
-            if (!string.IsNullOrWhiteSpace(ngayLam) && DateOnly.TryParse(ngayLam, out var dateValue))
+            if (tuanHienTai)
+            {
+                var today = DateOnly.FromDateTime(DACS_Nhom19.Services.Attendance.AttendanceCalculator.VietnamNow);
+                var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+                var sunday = monday.AddDays(6);
+                query = query.Where(x => x.NgayLam >= monday && x.NgayLam <= sunday);
+                ngayLam = "";
+                ViewBag.TuNgay = monday;
+                ViewBag.DenNgay = sunday;
+            }
+            else if (!string.IsNullOrWhiteSpace(ngayLam) && DateOnly.TryParse(ngayLam, out var dateValue))
             {
                 query = query.Where(x => x.NgayLam == dateValue);
             }
@@ -69,6 +79,7 @@ namespace DACS_Nhom19.Controllers
             ViewBag.NgayLam = ngayLam;
             ViewBag.MaCa = maCa;
             ViewBag.TrangThai = trangThai;
+            ViewBag.TuanHienTai = tuanHienTai;
 
             ViewBag.CaLamList = new SelectList(
                 await _context.CaLams.OrderBy(x => x.GioBatDau).ToListAsync(),
@@ -324,6 +335,8 @@ namespace DACS_Nhom19.Controllers
         // 11. CALENDAR VIEW (trang lịch tuần/tháng)
         public IActionResult Calendar()
         {
+            ViewBag.HomNay = DateOnly.FromDateTime(DACS_Nhom19.Services.Attendance.AttendanceCalculator.VietnamNow)
+                .ToString("yyyy-MM-dd");
             return View();
         }
 

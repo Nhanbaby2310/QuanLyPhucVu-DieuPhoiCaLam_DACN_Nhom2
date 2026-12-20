@@ -58,7 +58,7 @@ namespace DACS_Nhom19.ViewModels
         public int SoCaTrongTuan { get; set; }
         public decimal TongGioTrongTuan { get; set; }
         public int SoCaChoDuyet { get; set; }
-        public int SoCaSapToi { get; set; } // sắp tới (hôm nay trở đi trong 7 ngày)
+        public int SoCaSapToi { get; set; } // toàn bộ ca được phân công từ hôm nay trở đi
 
         public int SoCaToiThieuTuan { get; set; }
         public decimal SoGioToiThieuTuan { get; set; }
