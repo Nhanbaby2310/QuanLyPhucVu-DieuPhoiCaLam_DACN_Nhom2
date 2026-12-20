@@ -1,0 +1,73 @@
+{
+  "results": [
+    {
+      "name": "Create account on existing SQLite schema",
+      "status": "PASS"
+    },
+    {
+      "name": "Edit account with empty password",
+      "status": "PASS"
+    },
+    {
+      "name": "Create employee",
+      "status": "PASS"
+    },
+    {
+      "name": "Edit employee",
+      "status": "PASS"
+    },
+    {
+      "name": "Create shift",
+      "status": "PASS"
+    },
+    {
+      "name": "Edit shift",
+      "status": "PASS"
+    },
+    {
+      "name": "Create assignment",
+      "status": "PASS"
+    },
+    {
+      "name": "Edit assignment",
+      "status": "PASS"
+    },
+    {
+      "name": "Employee registers to full shift and enters waiting list",
+      "status": "PASS"
+    },
+    {
+      "name": "Edit waiting registration",
+      "status": "PASS"
+    },
+    {
+      "name": "Manager re-evaluates waiting registration",
+      "status": "PASS"
+    },
+    {
+      "name": "Manager rejects waiting registration",
+      "status": "PASS"
+    },
+    {
+      "name": "Cancel assignment",
+      "status": "PASS"
+    },
+    {
+      "name": "Registration auto-approves when shift is free",
+      "status": "PASS"
+    },
+    {
+      "name": "Duplicate table with trailing whitespace shows validation",
+      "status": "PASS"
+    },
+    {
+      "name": "Locked kitchen session loses access immediately",
+      "status": "PASS"
+    },
+    {
+      "name": "Delete unreferenced employee and account",
+      "status": "PASS"
+    }
+  ],
+  "httpErrors": []
+}

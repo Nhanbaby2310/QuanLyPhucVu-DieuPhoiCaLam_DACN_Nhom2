@@ -372,3 +372,4 @@ qa/app*.log
 outputs/**/*.inspect.ndjson
 qa/vps-fix/*.log
 qa/full-review/*.log
+qa/master-sync/*.log
