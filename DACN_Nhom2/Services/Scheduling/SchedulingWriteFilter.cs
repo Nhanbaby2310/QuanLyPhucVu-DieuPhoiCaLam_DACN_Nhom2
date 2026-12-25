@@ -1,4 +1,4 @@
-﻿using DACN_Nhom2.Data;
+using DACN_Nhom2.Data;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.EntityFrameworkCore;
 
@@ -48,24 +48,27 @@ public sealed class SchedulingWriteFilter : IAsyncActionFilter
             await _db.Database.BeginTransactionAsync();
 
         // Các thao tác ghi lịch trong ứng dụng phải dùng chung
-        // đúng tên tài nguyên khóa này.
-        await _db.Database.ExecuteSqlRawAsync(
-            """
-            DECLARE @LockResult int;
+        // đúng tên tài nguyên khóa này khi chạy trên SQL Server.
+        if (_db.Database.IsSqlServer())
+        {
+            await _db.Database.ExecuteSqlRawAsync(
+                """
+                DECLARE @LockResult int;
 
-            EXEC @LockResult = sys.sp_getapplock
-                @Resource = N'DACN_Scheduling_Write',
-                @LockMode = N'Exclusive',
-                @LockOwner = N'Transaction',
-                @LockTimeout = 10000;
+                EXEC @LockResult = sys.sp_getapplock
+                    @Resource = N'DACN_Scheduling_Write',
+                    @LockMode = N'Exclusive',
+                    @LockOwner = N'Transaction',
+                    @LockTimeout = 10000;
 
-            IF @LockResult < 0
-            BEGIN
-                THROW 51001,
-                    N'Lịch làm đang được cập nhật. Vui lòng thử lại.',
-                    1;
-            END;
-            """);
+                IF @LockResult < 0
+                BEGIN
+                    THROW 51001,
+                        N'Lịch làm đang được cập nhật. Vui lòng thử lại.',
+                        1;
+                END;
+                """);
+        }
 
         var executed = await next();
 
