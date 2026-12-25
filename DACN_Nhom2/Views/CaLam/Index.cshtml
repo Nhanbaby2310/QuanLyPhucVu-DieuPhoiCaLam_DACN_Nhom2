@@ -1,0 +1,147 @@
+﻿@model IEnumerable<DACN_Nhom2.Models.CaLam>
+@{
+    ViewData["Title"] = "Quản lý ca làm";
+}
+
+<div class="page-header">
+    <div>
+        <h2 class="page-title"><i class="bi bi-clock-history"></i> Quản lý ca làm</h2>
+        <p class="page-subtitle">Tổng @Model.Count() ca làm</p>
+    </div>
+    <a asp-action="Create" class="btn btn-accent">
+        <i class="bi bi-plus-lg"></i> Thêm ca làm
+    </a>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form asp-action="Index" method="get" class="row g-2">
+            <div class="col-md-5">
+                <div class="input-group">
+                    <span class="input-group-text"><i class="bi bi-search"></i></span>
+                    <input type="text" name="keyword" value="@ViewBag.Keyword" class="form-control" placeholder="Tìm theo mã ca, tên ca, ghi chú..." />
+                </div>
+            </div>
+            <div class="col-md-3">
+                <select name="loaiCa" class="form-select">
+                    <option value="">-- Loại ca --</option>
+                    <option value="Chuẩn" selected="@(ViewBag.LoaiCa == "Chuẩn")">Chuẩn</option>
+                    <option value="Đặc biệt" selected="@(ViewBag.LoaiCa == "Đặc biệt")">Đặc biệt</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="trangThai" class="form-select">
+                    <option value="">-- Trạng thái --</option>
+                    <option value="Hoạt động" selected="@(ViewBag.TrangThai == "Hoạt động")">Hoạt động</option>
+                    <option value="Ngưng" selected="@(ViewBag.TrangThai == "Ngưng")">Ngưng</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-primary flex-fill"><i class="bi bi-funnel"></i> Lọc</button>
+                <a asp-action="Index" class="btn btn-outline-secondary" title="Reset"><i class="bi bi-x-circle"></i></a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th>Mã ca</th>
+                    <th>Tên ca</th>
+                    <th>Giờ bắt đầu</th>
+                    <th>Giờ kết thúc</th>
+                    <th>Loại ca</th>
+                    <th class="text-center">Min</th>
+                    <th class="text-center">Max</th>
+                    <th>Trạng thái</th>
+                    <th class="text-end" style="width: 160px;">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in Model)
+                {
+                    <tr>
+                        <td><code>@item.MaCaCode</code></td>
+                        <td><strong>@item.TenCa</strong></td>
+                        <td>@item.GioBatDau.ToString("HH:mm")</td>
+                        <td>@item.GioKetThuc.ToString("HH:mm")</td>
+                        <td>
+                            @if (item.LoaiCa == "Đặc biệt")
+                            {
+                                <span class="badge bg-pending">@item.LoaiCa</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-assigned">@item.LoaiCa</span>
+                            }
+                        </td>
+                        <td class="text-center">@item.SoLuongNhanVienToiThieu</td>
+                        <td class="text-center">@item.SoLuongNhanVienToiDa</td>
+                        <td>
+                            @if (item.TrangThai == "Hoạt động")
+                            {
+                                <span class="badge bg-active">Hoạt động</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-inactive">Ngưng</span>
+                            }
+                        </td>
+                        <td class="text-end">
+                            <div class="action-group">
+                                <a asp-action="Details" asp-route-id="@item.MaCa" class="btn btn-sm btn-outline-secondary" title="Chi tiết">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+                                <a asp-action="Edit" asp-route-id="@item.MaCa" class="btn btn-sm btn-outline-primary" title="Sửa">
+                                    <i class="bi bi-pencil"></i>
+                                </a>
+                                <button type="button" class="btn btn-sm btn-outline-danger" title="Xóa"
+                                        data-bs-toggle="modal" data-bs-target="#deleteModal"
+                                        data-id="@item.MaCa" data-name="@item.TenCa">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+                @if (!Model.Any())
+                {
+                    <tr><td colspan="9" class="text-center text-muted py-4">Không có dữ liệu</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal fade" id="deleteModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="post" asp-action="Delete" class="modal-content">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" id="deleteId" />
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-exclamation-triangle-fill text-danger"></i> Xác nhận xóa</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                Bạn có chắc muốn xóa ca làm <strong id="deleteName"></strong>?
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Hủy</button>
+                <button type="submit" class="btn btn-danger"><i class="bi bi-trash"></i> Xóa</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        document.getElementById('deleteModal').addEventListener('show.bs.modal', function (e) {
+            const btn = e.relatedTarget;
+            document.getElementById('deleteId').value = btn.getAttribute('data-id');
+            document.getElementById('deleteName').textContent = btn.getAttribute('data-name');
+        });
+    </script>
+}

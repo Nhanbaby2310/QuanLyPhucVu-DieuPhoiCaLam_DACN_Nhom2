@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const sourcePath = path.resolve(__dirname, '../../DACS_Nhom19/wwwroot/js/attendance-scanner.js');
+const sourcePath = path.resolve(__dirname, '../../DACN_Nhom2/wwwroot/js/attendance-scanner.js');
 const source = fs.readFileSync(sourcePath, 'utf8');
 const { parseAttendanceUrl: parse } = require(sourcePath);
 const origin = 'https://restaurant.test';
@@ -78,7 +78,7 @@ const success = { success: true, message: 'Đã ghi nhận vào ca lúc 08:30:01
         'https://user:pass@restaurant.test/ChamCong/Quet?token=x', origin + '/ChamCong/Quet?token=' + 'x'.repeat(4097)]) {
         assert.throws(() => parse(invalid, origin, origin), undefined, invalid); checks++;
     }
-    const view = fs.readFileSync(path.resolve(__dirname, '../../DACS_Nhom19/Views/ChamCong/QuetQr.cshtml'), 'utf8');
+    const view = fs.readFileSync(path.resolve(__dirname, '../../DACN_Nhom2/Views/ChamCong/QuetQr.cshtml'), 'utf8');
     assert.doesNotMatch(view, /type\s*=\s*["']file|qrPhoto|capture\s*=/i);
     assert.doesNotMatch(source, /FileReader|createObjectURL|qrPhoto|location\.assign/);
     checks++;

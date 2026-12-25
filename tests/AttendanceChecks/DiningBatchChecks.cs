@@ -1,8 +1,8 @@
 using System.Security.Claims;
-using DACS_Nhom19.Controllers;
-using DACS_Nhom19.Data;
-using DACS_Nhom19.Models;
-using DACS_Nhom19.ViewModels;
+using DACN_Nhom2.Controllers;
+using DACN_Nhom2.Data;
+using DACN_Nhom2.Models;
+using DACN_Nhom2.ViewModels;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.Sqlite;

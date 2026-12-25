@@ -1,7 +1,7 @@
-using DACS_Nhom19.Data;
-using DACS_Nhom19.Models;
-using DACS_Nhom19.Options;
-using DACS_Nhom19.Services.Attendance;
+using DACN_Nhom2.Data;
+using DACN_Nhom2.Models;
+using DACN_Nhom2.Options;
+using DACN_Nhom2.Services.Attendance;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;

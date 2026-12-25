@@ -1,0 +1,73 @@
+﻿@model DACN_Nhom2.ViewModels.AttendanceScanViewModel
+
+@using DACN_Nhom2.Services.Attendance
+@using DACN_Nhom2.Services.Scheduling
+@{
+    ViewData["Title"] = "Xác nhận chấm công";
+}
+
+<div class="card mx-auto" style="max-width: 600px;">
+    <div class="card-body">
+        <h2>@Model.Loai ca</h2>
+
+        <p>
+            Nhân viên: <strong>@Model.HoTenNhanVien</strong>
+            <span class="text-muted">(@Model.MaNhanVienCode)</span>
+        </p>
+
+        <p class="text-muted">
+            Chỉ hiển thị các ca của bạn đang trong thời gian cho phép @Model.Loai.ToLower().
+            Mỗi ca có giờ vào/ra riêng; ca đã quét ra không được mở lại hoặc cộng nối với ca khác.
+            Giờ chấm công được ghi theo thời gian máy chủ. Dung sai chuyên cần: @Model.LateGraceMinutes phút.
+        </p>
+
+        @if (Model.PhanCongs.Count == 0)
+        {
+            <div class="alert alert-warning">
+                Không có phân công phù hợp để
+                @Model.Loai.ToLower() ca.
+                Hãy kiểm tra lịch hoặc loại QR đang quét. Ca chưa đến giờ hoặc đã quét xong sẽ không xuất hiện.
+            </div>
+        }
+        else
+        {
+            <form asp-action="XacNhan" method="post">
+                @Html.AntiForgeryToken()
+
+                <input type="hidden"
+                       name="token"
+                       value="@Model.Token" />
+
+                <fieldset class="mb-3">
+                    <legend class="fs-6">Xác nhận đúng ca làm</legend>
+                    @foreach (var item in Model.PhanCongs)
+                    {
+                        var interval = ShiftTimeCalculator.CreateInterval(item.NgayLam,
+                            item.MaCaNavigation.GioBatDau, item.MaCaNavigation.GioKetThuc);
+                        <label class="border rounded p-3 d-block mb-2">
+                            <input type="radio" name="maPhanCong" value="@item.MaPhanCong"
+                                   checked="@(Model.PhanCongs.Count == 1)" required />
+                            <strong>@item.MaCaNavigation.TenCa — @item.NgayLam.ToString("dd/MM/yyyy")</strong>
+                            <span class="d-block mt-1">Bắt đầu: @interval.Start.ToString("dd/MM HH:mm")</span>
+                            <span class="d-block">Kết thúc: @interval.End.ToString("dd/MM HH:mm")</span>
+                            @if (item.ChamCong?.GioVao != null)
+                            {
+                                <span class="d-block">Đã vào ca lúc: @item.ChamCong.GioVao.Value.ToString("dd/MM HH:mm:ss")</span>
+                            }
+                        </label>
+                    }
+                </fieldset>
+
+                <button type="submit"
+                        class="btn btn-primary w-100">
+                    Xác nhận @Model.Loai.ToLower() ca
+                </button>
+            </form>
+        }
+
+        <a asp-action="Index"
+           class="btn btn-outline-secondary mt-3">
+            Xem chấm công của tôi
+        </a>
+    </div>
+</div>

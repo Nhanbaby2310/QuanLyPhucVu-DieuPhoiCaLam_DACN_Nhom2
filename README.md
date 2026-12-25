@@ -106,8 +106,8 @@ Hệ thống phân tách 4 vai trò người dùng trong bảng `VaiTro`:
 
 ```text
 QuanLyPhucVu-DieuPhoiCaLam_DACN_Nhom2/
-├── DACS_Nhom19.sln                         # Solution chính
-├── Nhom19_DACS.sql                         # Script CSDL nền tảng quản lý ca làm (ĐACS)
+├── DACN_Nhom2.sln                         # Solution chính
+├── Nhom2_DACN.sql                         # Script CSDL nền tảng quản lý ca làm (ĐACN)
 ├── dining_setup.sql                        # Script bổ sung 6 bảng phục vụ bàn/bếp & vai trò Bếp
 ├── normalize_to_bcnf.sql                   # Script chuyển đổi lược đồ cũ sang chuẩn BCNF
 ├── attendance_punctuality_upgrade.sql      # Nâng cấp chuyên cần (6 cột ChamCongCa + bảng DieuChinhChuyenCan)
@@ -122,7 +122,7 @@ QuanLyPhucVu-DieuPhoiCaLam_DACN_Nhom2/
 ├── scripts/
 │   ├── Start-DemoHttps.ps1                 # Script publish, chạy migration SQL, mở cloudflared & web
 │   └── Stop-DemoHttps.ps1                  # Script tắt đúng tiến trình app & tunnel của phiên demo
-├── DACS_Nhom19/                            # Dự án web ASP.NET Core MVC (.NET 8.0)
+├── DACN_Nhom2/                            # Dự án web ASP.NET Core MVC (.NET 8.0)
 │   ├── Program.cs                          # Cấu hình DI, ForwardedHeaders, DataProtection, Options, DB, HostedService
 │   ├── appsettings.json                    # Chuỗi kết nối, cấu hình ShiftApproval & Attendance
 │   ├── appsettings.Development.json        # Bật UseLanAddressForLocalRequests & LanHttpPort cho môi trường dev
@@ -236,7 +236,7 @@ erDiagram
 
 | File script | Mục đích | Chạy lại nhiều lần | CSDL áp dụng |
 |---|---|---|---|
-| `Nhom19_DACS.sql` | Tạo schema nền tảng (nhân sự, tài khoản, ca làm, đăng ký, phân công) & 4 SQL View | Không (tạo mới) | `DACN_Nhom2` |
+| `Nhom2_DACN.sql` | Tạo schema nền tảng (nhân sự, tài khoản, ca làm, đăng ký, phân công) & 4 SQL View | Không (tạo mới) | `DACN_Nhom2` |
 | `dining_setup.sql` | Thêm 6 bảng bàn ăn – gọi món – bếp & vai trò `Bếp` | Chỉ chạy 1 lần | `DACN_Nhom2` |
 | `normalize_to_bcnf.sql` | Chuẩn hóa schema bàn ăn/ca làm cũ sang BCNF (chỉ dùng khi nâng cấp schema cũ) | Không | CSDL cũ |
 | `attendance_punctuality_upgrade.sql` | Thêm 6 cột chuyên cần cho `ChamCongCa` & bảng `DieuChinhChuyenCan` | Có (Idempotent) | SQL Server đang dùng |
@@ -249,7 +249,7 @@ erDiagram
 
 ## Cấu hình hệ thống (`appsettings.json` & `appsettings.Development.json`)
 
-File cấu hình tại `DACS_Nhom19/appsettings.json`:
+File cấu hình tại `DACN_Nhom2/appsettings.json`:
 
 ```json
 {
@@ -289,7 +289,7 @@ File cấu hình tại `DACS_Nhom19/appsettings.json`:
   - `CheckInEarlyMinutes` / `CheckOutLateMinutes`: Cho phép quét vào sớm (`30` phút) và quét ra muộn (`120` phút).
   - `LateGraceMinutes`: Dung sai đi trễ (`10` phút, quá ngưỡng mới ghi vi phạm chuyên cần).
   - `ReconcileIntervalSeconds`: Chu kỳ chạy nền của `AttendanceWorker` (`30` giây, tối thiểu `10`).
-- **Launch Profiles (`DACS_Nhom19/Properties/launchSettings.json`):** Gồm `LAN-DienThoai` (mở sẵn `/ChamCong/ManHinhQr` trên `0.0.0.0:5156`), `http` (`http://0.0.0.0:5156`), `https` (`https://localhost:7150;http://0.0.0.0:5156`) và `IIS Express`.
+- **Launch Profiles (`DACN_Nhom2/Properties/launchSettings.json`):** Gồm `LAN-DienThoai` (mở sẵn `/ChamCong/ManHinhQr` trên `0.0.0.0:5156`), `http` (`http://0.0.0.0:5156`), `https` (`https://localhost:7150;http://0.0.0.0:5156`) và `IIS Express`.
 
 ---
 
@@ -302,34 +302,34 @@ File cấu hình tại `DACS_Nhom19/appsettings.json`:
 
 ### Cách 1: Chạy nhanh chế độ Demo (không cần SQL Server)
 
-Khi bật biến môi trường `DiningDemo=true`, ứng dụng tự động tạo CSDL SQLite tại `DACS_Nhom19/App_Data/dining-demo.db` và seed sẵn dữ liệu mẫu (4 vai trò, tài khoản `demo_admin`, 4 bàn ăn, 5 món ăn):
+Khi bật biến môi trường `DiningDemo=true`, ứng dụng tự động tạo CSDL SQLite tại `DACN_Nhom2/App_Data/dining-demo.db` và seed sẵn dữ liệu mẫu (4 vai trò, tài khoản `demo_admin`, 4 bàn ăn, 5 món ăn):
 
 ```powershell
 $env:DiningDemo = 'true'
-dotnet run --project DACS_Nhom19/DACS_Nhom19.csproj --launch-profile http
+dotnet run --project DACN_Nhom2/DACN_Nhom2.csproj --launch-profile http
 ```
 
 - Địa chỉ truy cập: `http://localhost:5156`
 - Tài khoản quản trị mẫu: **`demo_admin`** / **`Demo123!`**
-- *Lưu ý:* Nếu máy bạn đã từng chạy chế độ `DiningDemo=true` ở phiên bản cũ (trước khi có bảng `DieuChinhChuyenCan` và `MaQrChamCong`), hãy xóa file `DACS_Nhom19/App_Data/dining-demo.db` rồi chạy lại để EF Core tạo lại đủ 16 bảng.
+- *Lưu ý:* Nếu máy bạn đã từng chạy chế độ `DiningDemo=true` ở phiên bản cũ (trước khi có bảng `DieuChinhChuyenCan` và `MaQrChamCong`), hãy xóa file `DACN_Nhom2/App_Data/dining-demo.db` rồi chạy lại để EF Core tạo lại đủ 16 bảng.
 
 ### Cách 2: Chạy chính thức với SQL Server (`DACN_Nhom2`)
 
 1. **Khởi tạo hoặc nâng cấp cơ sở dữ liệu:**
-   - **Tạo mới từ đầu:** Tạo CSDL `DACN_Nhom2`, chạy `Nhom19_DACS.sql` (chú ý chỉnh tên database/đường dẫn file dữ liệu trong script nếu cần), rồi chạy `dining_setup.sql` **một lần** để thêm 6 bảng phục vụ bàn – bếp và vai trò `Bếp`.
+   - **Tạo mới từ đầu:** Tạo CSDL `DACN_Nhom2`, chạy `Nhom2_DACN.sql` (chú ý chỉnh tên database/đường dẫn file dữ liệu trong script nếu cần), rồi chạy `dining_setup.sql` **một lần** để thêm 6 bảng phục vụ bàn – bếp và vai trò `Bếp`.
    - **Nếu nâng cấp từ schema bàn ăn cũ chưa chuẩn hóa BCNF:** Sao lưu CSDL rồi chạy `normalize_to_bcnf.sql`.
-   - **Nếu đã có sẵn bộ bảng cũ (hoặc sau khi chạy `Nhom19_DACS.sql` + `dining_setup.sql`):** Chọn đúng database trong SSMS rồi chạy lần lượt 3 script nâng cấp (an toàn khi chạy lại, không xóa dữ liệu):
+   - **Nếu đã có sẵn bộ bảng cũ (hoặc sau khi chạy `Nhom2_DACN.sql` + `dining_setup.sql`):** Chọn đúng database trong SSMS rồi chạy lần lượt 3 script nâng cấp (an toàn khi chạy lại, không xóa dữ liệu):
      1. `attendance_punctuality_upgrade.sql`
      2. `dining_batch_upgrade.sql`
      3. `attendance_qr_upgrade.sql`
 2. **Cập nhật chuỗi kết nối:**
-   - Mở `DACS_Nhom19/appsettings.json` và sửa `ConnectionStrings:DefaultConnection` trỏ tới instance SQL Server và database của bạn.
+   - Mở `DACN_Nhom2/appsettings.json` và sửa `ConnectionStrings:DefaultConnection` trỏ tới instance SQL Server và database của bạn.
 3. **Khởi chạy ứng dụng:**
 
 ```powershell
-dotnet restore DACS_Nhom19.sln
-dotnet build DACS_Nhom19.sln
-dotnet run --project DACS_Nhom19/DACS_Nhom19.csproj --launch-profile http
+dotnet restore DACN_Nhom2.sln
+dotnet build DACN_Nhom2.sln
+dotnet run --project DACN_Nhom2/DACN_Nhom2.csproj --launch-profile http
 ```
 
 - Địa chỉ truy cập mặc định: `http://localhost:5156` (hoặc `https://localhost:7150` với `--launch-profile https`, hoặc mở sẵn màn hình QR tại quầy với `--launch-profile LAN-DienThoai`).

@@ -29,7 +29,7 @@ if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyCon
     throw "Cong $Port dang duoc dung. Khong dung tien trinh khac; chon Port khac."
 }
 Get-Command dotnet -ErrorAction Stop | Out-Null
-$configuration = Get-Content -LiteralPath (Join-Path $repoDirectory 'DACS_Nhom19\appsettings.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$configuration = Get-Content -LiteralPath (Join-Path $repoDirectory 'DACN_Nhom2\appsettings.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 if (!$ConnectionString) {
     $ConnectionString = [Environment]::GetEnvironmentVariable('ConnectionStrings__DefaultConnection')
     if (!$ConnectionString) { $ConnectionString = $configuration.ConnectionStrings.DefaultConnection }
@@ -41,7 +41,7 @@ $tunnelLog = Join-Path $demoDirectory 'tunnel.stderr.log'
 $tunnelOutput = Join-Path $demoDirectory 'tunnel.stdout.log'
 try {
     Write-Host 'Dang bien dich ban demo rieng (khong khoa DLL cua Visual Studio)...'
-    & dotnet publish (Join-Path $repoDirectory 'DACS_Nhom19\DACS_Nhom19.csproj') -c Release -o $siteDirectory -p:UseSharedCompilation=false --nologo -v:minimal
+    & dotnet publish (Join-Path $repoDirectory 'DACN_Nhom2\DACN_Nhom2.csproj') -c Release -o $siteDirectory -p:UseSharedCompilation=false --nologo -v:minimal
     if ($LASTEXITCODE -ne 0) { throw 'Build khong thanh cong. Chua mo HTTPS.' }
 
     # Chi them/cap nhat schema can thiet. Khong xoa, reset hay nap lai du lieu.
@@ -93,7 +93,7 @@ try {
         [Environment]::SetEnvironmentVariable('ASPNETCORE_ENVIRONMENT', 'Production', 'Process')
         [Environment]::SetEnvironmentVariable('DOTNET_ENVIRONMENT', 'Production', 'Process')
         [Environment]::SetEnvironmentVariable('ConnectionStrings__DefaultConnection', $ConnectionString, 'Process')
-        $dll = Join-Path $siteDirectory 'DACS_Nhom19.dll'
+        $dll = Join-Path $siteDirectory 'DACN_Nhom2.dll'
         $allowedHosts = ([uri]$publicUrl).Host + ';localhost;127.0.0.1'
         $appProcess = Start-Process -FilePath 'dotnet' -ArgumentList @('"' + $dll + '"', '--urls', "http://127.0.0.1:$Port", '--DiningDemo=false', "--Attendance:PublicBaseUrl=$publicUrl", '--Attendance:UseLanAddressForLocalRequests=false', "--AllowedHosts=$allowedHosts") -WorkingDirectory $siteDirectory -WindowStyle Hidden -PassThru -RedirectStandardOutput $appLog -RedirectStandardError $appError
     } finally {

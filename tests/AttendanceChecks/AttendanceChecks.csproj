@@ -6,6 +6,6 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../DACS_Nhom19/DACS_Nhom19.csproj" />
+    <ProjectReference Include="../../DACN_Nhom2/DACN_Nhom2.csproj" />
   </ItemGroup>
 </Project>

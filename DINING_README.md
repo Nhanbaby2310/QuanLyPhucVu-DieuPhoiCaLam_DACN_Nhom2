@@ -32,7 +32,7 @@ Bật chế độ demo bằng biến môi trường:
 
 ```powershell
 $env:DiningDemo = 'true'
-dotnet run --project DACS_Nhom19/DACS_Nhom19.csproj --launch-profile http
+dotnet run --project DACN_Nhom2/DACN_Nhom2.csproj --launch-profile http
 ```
 
-Ứng dụng tự tạo cơ sở dữ liệu SQLite `DACS_Nhom19/App_Data/dining-demo.db` và một ít dữ liệu mẫu. Đăng nhập `demo_admin` / `Demo123!`. Chỉ dùng cấu hình này để xem thử trên máy cá nhân; khi không bật `DiningDemo`, ứng dụng tiếp tục dùng SQL Server trong `appsettings.json`.
+Ứng dụng tự tạo cơ sở dữ liệu SQLite `DACN_Nhom2/App_Data/dining-demo.db` và một ít dữ liệu mẫu. Đăng nhập `demo_admin` / `Demo123!`. Chỉ dùng cấu hình này để xem thử trên máy cá nhân; khi không bật `DiningDemo`, ứng dụng tiếp tục dùng SQL Server trong `appsettings.json`.

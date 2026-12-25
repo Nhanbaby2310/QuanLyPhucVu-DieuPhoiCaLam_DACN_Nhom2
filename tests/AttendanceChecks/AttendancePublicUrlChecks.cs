@@ -1,5 +1,5 @@
-using DACS_Nhom19.Options;
-using DACS_Nhom19.Services.Attendance;
+using DACN_Nhom2.Options;
+using DACN_Nhom2.Services.Attendance;
 using Microsoft.AspNetCore.Http;
 
 static class AttendancePublicUrlChecks
