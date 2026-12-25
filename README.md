@@ -110,6 +110,7 @@ QuanLyPhucVu-DieuPhoiCaLam_DACN_Nhom2/
 ├── Nhom2_DACN.sql                         # Script CSDL nền tảng quản lý ca làm (ĐACN)
 ├── dining_setup.sql                        # Script bổ sung 6 bảng phục vụ bàn/bếp & vai trò Bếp
 ├── normalize_to_bcnf.sql                   # Script chuyển đổi lược đồ cũ sang chuẩn BCNF
+├── scheduling_attendance_setup.sql         # Bổ sung cột DangKyCa, bảng ChamCongCa/NhatKyChamCong & 2 trigger
 ├── attendance_punctuality_upgrade.sql      # Nâng cấp chuyên cần (6 cột ChamCongCa + bảng DieuChinhChuyenCan)
 ├── dining_batch_upgrade.sql                # Bổ sung MaYeuCauGui + Filtered Index chống gửi trùng phiếu món
 ├── attendance_qr_upgrade.sql               # Bổ sung bảng MaQrChamCong (QR động dùng một lần)
@@ -239,6 +240,7 @@ erDiagram
 | `Nhom2_DACN.sql` | Tạo schema nền tảng (nhân sự, tài khoản, ca làm, đăng ký, phân công) & 4 SQL View | Không (tạo mới) | `DACN_Nhom2` |
 | `dining_setup.sql` | Thêm 6 bảng bàn ăn – gọi món – bếp & vai trò `Bếp` | Chỉ chạy 1 lần | `DACN_Nhom2` |
 | `normalize_to_bcnf.sql` | Chuẩn hóa schema bàn ăn/ca làm cũ sang BCNF (chỉ dùng khi nâng cấp schema cũ) | Không | CSDL cũ |
+| `scheduling_attendance_setup.sql` | Thêm cột xử lý & trạng thái `Đã hủy` cho `DangKyCa`, chỉ mục duy nhất có điều kiện, bảng `ChamCongCa`, `NhatKyChamCong` & 2 trigger của `PhanCongCa` | Có (Idempotent) | SQL Server đang dùng |
 | `attendance_punctuality_upgrade.sql` | Thêm 6 cột chuyên cần cho `ChamCongCa` & bảng `DieuChinhChuyenCan` | Có (Idempotent) | SQL Server đang dùng |
 | `dining_batch_upgrade.sql` | Thêm cột `MaYeuCauGui` & unique index chống gửi trùng cho `PhieuGoiMons` | Có (Idempotent) | SQL Server đang dùng |
 | `attendance_qr_upgrade.sql` | Tạo bảng `MaQrChamCong` cho QR động dùng một lần | Có (Idempotent) | SQL Server đang dùng |
@@ -318,10 +320,11 @@ dotnet run --project DACN_Nhom2/DACN_Nhom2.csproj --launch-profile http
 1. **Khởi tạo hoặc nâng cấp cơ sở dữ liệu:**
    - **Tạo mới từ đầu:** Tạo CSDL `DACN_Nhom2`, chạy `Nhom2_DACN.sql` (chú ý chỉnh tên database/đường dẫn file dữ liệu trong script nếu cần), rồi chạy `dining_setup.sql` **một lần** để thêm 6 bảng phục vụ bàn – bếp và vai trò `Bếp`.
    - **Nếu nâng cấp từ schema bàn ăn cũ chưa chuẩn hóa BCNF:** Sao lưu CSDL rồi chạy `normalize_to_bcnf.sql`.
-   - **Nếu đã có sẵn bộ bảng cũ (hoặc sau khi chạy `Nhom2_DACN.sql` + `dining_setup.sql`):** Chọn đúng database trong SSMS rồi chạy lần lượt 3 script nâng cấp (an toàn khi chạy lại, không xóa dữ liệu):
-     1. `attendance_punctuality_upgrade.sql`
-     2. `dining_batch_upgrade.sql`
-     3. `attendance_qr_upgrade.sql`
+   - **Nếu đã có sẵn bộ bảng cũ (hoặc sau khi chạy `Nhom2_DACN.sql` + `dining_setup.sql`):** Chọn đúng database trong SSMS rồi chạy lần lượt 4 script nâng cấp (an toàn khi chạy lại, không xóa dữ liệu):
+     1. `scheduling_attendance_setup.sql`
+     2. `attendance_punctuality_upgrade.sql`
+     3. `dining_batch_upgrade.sql`
+     4. `attendance_qr_upgrade.sql`
 2. **Cập nhật chuỗi kết nối:**
    - Mở `DACN_Nhom2/appsettings.json` và sửa `ConnectionStrings:DefaultConnection` trỏ tới instance SQL Server và database của bạn.
 3. **Khởi chạy ứng dụng:**
@@ -337,7 +340,7 @@ dotnet run --project DACN_Nhom2/DACN_Nhom2.csproj --launch-profile http
 ### Cách 3: Demo camera điện thoại qua HTTPS miễn phí
 
 1. Chạy `BatDemoHTTPS.cmd` tại thư mục solution. Cần `.NET 8`, Internet và SQL Server cấu hình trong `appsettings.json` hoặc biến `ConnectionStrings__DefaultConnection`.
-2. Script tự publish bản Release sang `.demo-https/site` riêng để không khóa DLL của Visual Studio, chạy 3 script nâng cấp schema (`attendance_punctuality_upgrade.sql`, `dining_batch_upgrade.sql`, `attendance_qr_upgrade.sql`), tải `cloudflared` từ bản phát hành chính thức của Cloudflare và kiểm tra SHA256.
+2. Script tự publish bản Release sang `.demo-https/site` riêng để không khóa DLL của Visual Studio, chạy 4 script nâng cấp schema (`scheduling_attendance_setup.sql`, `attendance_punctuality_upgrade.sql`, `dining_batch_upgrade.sql`, `attendance_qr_upgrade.sql`), tải `cloudflared` từ bản phát hành chính thức của Cloudflare và kiểm tra SHA256.
 3. Mở địa chỉ HTTPS được in ra trên cả hai thiết bị:
    - Máy tính tại quầy: `/ChamCong/ManHinhQr`
    - Điện thoại (Safari/Chrome): `/ChamCong/QuetQr`

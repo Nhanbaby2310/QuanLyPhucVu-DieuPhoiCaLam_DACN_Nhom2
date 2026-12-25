@@ -48,7 +48,7 @@ try {
     $connection.Open()
     $databaseName = $connection.Database
     Write-Host "CSDL dang su dung: $databaseName"
-    foreach ($migration in @('attendance_punctuality_upgrade.sql', 'dining_batch_upgrade.sql', 'attendance_qr_upgrade.sql')) {
+    foreach ($migration in @('scheduling_attendance_setup.sql', 'attendance_punctuality_upgrade.sql', 'dining_batch_upgrade.sql', 'attendance_qr_upgrade.sql')) {
         $sql = Get-Content -LiteralPath (Join-Path $repoDirectory $migration) -Raw -Encoding UTF8
         foreach ($batch in [regex]::Split($sql, '(?im)^\s*GO\s*(?:--[^\r\n]*)?$')) {
             if (![string]::IsNullOrWhiteSpace($batch)) {
