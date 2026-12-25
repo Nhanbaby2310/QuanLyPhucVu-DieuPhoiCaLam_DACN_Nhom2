@@ -14,6 +14,11 @@ public static class AttendanceCalculator
         AttendanceOptions options,
         DateTime now)
     {
+        // Kết quả đã chốt (kể cả do quản lý duyệt) không tính lại theo quy tắc hay
+        // cấu hình mới; chỉ bổ sung số giây đi trễ cho dữ liệu cũ chưa có.
+        if (attendance.DaChot && (attendance.GioVao == null || attendance.SoGiayDiTre != null))
+            return;
+
         var assignment = attendance.PhanCong;
 
         var interval = ShiftTimeCalculator.CreateInterval(
@@ -21,14 +26,15 @@ public static class AttendanceCalculator
             assignment.MaCaNavigation.GioBatDau,
             assignment.MaCaNavigation.GioKetThuc);
 
-        attendance.CapNhatLuc = now;
-
-        attendance.GiayDuocGhiNhan = 0;
-        attendance.DaChot = false;
-        attendance.DuCa = false;
         attendance.SoGiayDiTre = attendance.GioVao == null ? null
             : (int)Math.Clamp(Math.Floor((attendance.GioVao.Value - interval.Start).TotalSeconds), 0, int.MaxValue);
         attendance.DiTre = attendance.SoGiayDiTre.GetValueOrDefault() > options.LateGraceMinutes * 60;
+        attendance.CapNhatLuc = now;
+        if (attendance.DaChot)
+            return;
+
+        attendance.GiayDuocGhiNhan = 0;
+        attendance.DuCa = false;
 
         if (assignment.TrangThai == "Đã hủy" ||
             assignment.TrangThai == "Nghỉ")
@@ -65,27 +71,39 @@ public static class AttendanceCalculator
             return;
         }
 
-        // Chốt cặp lượt quét; số giờ công được tính theo ca, không theo đồng hồ.
         attendance.DaChot = true;
 
-        // Hoàn thành ca khi có vào trước cuối ca và ra đúng/sau cuối ca.
-        // Đi trễ (kể cả quá dung sai) là kết quả chuyên cần độc lập.
-        // Ra sớm được lưu để quản lý kiểm tra, chưa tự tính một ca hoàn thành.
-        attendance.DuCa =
-            attendance.GioVao.Value < interval.End &&
-            attendance.GioRa.Value >= interval.End;
-
-        attendance.GiayDuocGhiNhan = attendance.DuCa
-            ? (int)(interval.End - interval.Start).TotalSeconds
-            : 0;
+        // Tổng thời gian thiếu (đến trễ + về sớm) trong dung sai: tính đủ ca.
+        // Vượt dung sai: chỉ công nhận thời gian có mặt trong khung giờ ca.
+        // Vào sớm, ra muộn không cộng thêm công.
+        int planned = (int)(interval.End - interval.Start).TotalSeconds;
+        int present = PresentSeconds(attendance, interval);
+        attendance.DuCa = planned - present <= options.LateGraceMinutes * 60;
+        attendance.GiayDuocGhiNhan = attendance.DuCa ? planned : present;
         attendance.KetQua = attendance.DuCa
-            ? "Đã chốt - tính 1 ca theo lịch"
-            : "Ra sớm - cần quản lý kiểm tra";
+            ? "Đã chốt - đủ ca"
+            : "Đã chốt - tính theo giờ có mặt";
 
         // Hoàn thành ở bảng phân công nghĩa là đã chốt xử lý.
         // DuCa quyết định có được tính là một ca đủ hay không.
         assignment.TrangThai = "Hoàn thành";
     }
+
+    /// <summary>Thời gian có mặt thực tế nằm trong khung giờ ca.</summary>
+    public static int PresentSeconds(ChamCongCa? attendance, ShiftInterval interval)
+    {
+        if (attendance?.GioVao == null || attendance.GioRa == null)
+            return 0;
+
+        var from = attendance.GioVao.Value > interval.Start ? attendance.GioVao.Value : interval.Start;
+        var to = attendance.GioRa.Value < interval.End ? attendance.GioRa.Value : interval.End;
+        return (int)Math.Max(0, Math.Floor((to - from).TotalSeconds));
+    }
+
+    /// <summary>Số giây về trước giờ kết thúc ca; tính từ giờ quét, không lưu CSDL.</summary>
+    public static int EarlyLeaveSeconds(ChamCongCa? attendance, ShiftInterval interval) =>
+        attendance?.GioRa == null ? 0
+            : (int)Math.Max(0, Math.Ceiling((interval.End - attendance.GioRa.Value).TotalSeconds));
 
     public static int ActualElapsedSeconds(
         ChamCongCa? attendance,

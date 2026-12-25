@@ -80,7 +80,8 @@ Hệ thống phân tách 4 vai trò người dùng trong bảng `VaiTro`:
   - Đường dẫn GET `ChamCong/Quet` chỉ hiển thị trang xác nhận (`XacNhan`), không tự ghi dữ liệu khi mở link.
 - **Quy tắc cửa sổ quét, tính công & chuyên cần:**
   - Cửa sổ cho phép: vào sớm tối đa `30` phút (`CheckInEarlyMinutes`), ra muộn tối đa `120` phút (`CheckOutLateMinutes`); mỗi ca chỉ có một lượt vào và một lượt ra, không mở lại ca đã đóng và không cộng nối các ca.
-  - Tính công theo ca: có lượt vào hợp lệ trước giờ kết thúc và ra đúng/sau giờ kết thúc thì được tính `1` ca và cộng đủ số giờ theo lịch (ví dụ vào `07:20`–ra `11:00` cho ca `07:00–11:00` vẫn tính `1` ca / `4` giờ công, ghi đi trễ riêng, không yêu cầu làm bù). Ra muộn không tự cộng thêm ca hoặc giờ công; ra sớm được lưu lại để quản lý kiểm tra và chưa tự tính ca hoàn thành.
+  - Tính công: tổng thời gian thiếu (đến trễ + về sớm) không quá `10` phút thì tính đủ ca; vượt quá thì công nhận đúng thời gian có mặt trong khung ca và không tính là ca đủ. Ví dụ ca `07:00–11:00`: vào `07:10` được `4` giờ, vào `07:20` được `3` giờ `40` phút, vào `10:59` được `1` phút. Vào sớm, ra muộn không cộng thêm công.
+  - Thiếu lượt quét tạm tính `0` giờ. Sau khi hết hạn quét ra, Admin/Quản lý duyệt giờ công kèm lý do; giờ quét gốc giữ nguyên, giờ trước/sau và lý do lưu trong `DieuChinhChuyenCan.LyDo`. Ca đã chốt không bị tính lại khi quy tắc hoặc cấu hình thay đổi.
   - Dung sai đi trễ `10` phút (`LateGraceMinutes`): trễ không quá `10` phút không ghi vi phạm chuyên cần. Quản lý có thể miễn hoặc thu hồi miễn vi phạm (`DieuChinhChuyenCan`) kèm lý do bắt buộc và lưu vết lịch sử vào bảng `DieuChinhChuyenCan`; giờ quét gốc giữ nguyên và không bù giờ thiếu.
 - **Đối soát nền & bảo vệ dữ liệu:**
   - `AttendanceWorker` đối soát mỗi `30` giây (`ReconcileIntervalSeconds`); thiếu lượt quét được giữ ở trạng thái cần kiểm tra (`Thiếu giờ ra`), không tự suy thành đã làm đủ ca.
@@ -180,7 +181,7 @@ QuanLyPhucVu-DieuPhoiCaLam_DACN_Nhom2/
 | `PhanCongCa` | `MaPhanCong` | `MaNhanVien` → `NhanVien`, `MaCa` → `CaLam`, `NguoiTao` → `TaiKhoan` | Phân công ca chính thức cho nhân viên |
 | `ChamCongCa` | `MaPhanCong` | `MaPhanCong` → `PhanCongCa(MaPhanCong)` (`1 - 0..1`), `NguoiDieuChinhChuyenCan` → `TaiKhoan` | Kết quả chấm công, giờ công ghi nhận, đi trễ & trạng thái miễn vi phạm |
 | `NhatKyChamCong` | `MaNhatKy` | `MaPhanCong` → `ChamCongCa`, `MaTaiKhoan` → `TaiKhoan` | Nhật ký gốc lượt quét `Vào`/`Ra` (unique `(MaPhanCong, Loai)`) |
-| `DieuChinhChuyenCan` | `MaDieuChinh` | `MaPhanCong` → `ChamCongCa`, `MaTaiKhoan` → `TaiKhoan` | Lịch sử miễn/thu hồi miễn vi phạm đi trễ kèm lý do |
+| `DieuChinhChuyenCan` | `MaDieuChinh` | `MaPhanCong` → `ChamCongCa`, `MaTaiKhoan` → `TaiKhoan` | Nhật ký điều chỉnh chấm công: miễn/thu hồi miễn đi trễ và duyệt giờ công, kèm lý do |
 | `MaQrChamCong` | `Nonce` | `TaoBoi` → `TaiKhoan`, `MaTaiKhoanSuDung` → `TaiKhoan`, `MaPhanCong` → `PhanCongCa` | Mã QR động dùng một lần, theo dõi thời hạn, thu hồi và vết sử dụng |
 
 #### 3. Nhóm Phục vụ bàn & Bếp
@@ -289,7 +290,7 @@ File cấu hình tại `DACN_Nhom2/appsettings.json`:
   - `UseLanAddressForLocalRequests` & `LanHttpPort`: Được bật mặc định trong `appsettings.Development.json` (`true`, cổng `5156`) để tự thay `localhost` bằng IP LAN của máy khi mở quét QR trong mạng nội bộ.
   - `QrLifetimeSeconds`: Thời gian hiệu lực của mã QR (`30–300` giây, mặc định `90`).
   - `CheckInEarlyMinutes` / `CheckOutLateMinutes`: Cho phép quét vào sớm (`30` phút) và quét ra muộn (`120` phút).
-  - `LateGraceMinutes`: Dung sai đi trễ (`10` phút, quá ngưỡng mới ghi vi phạm chuyên cần).
+  - `LateGraceMinutes`: Dung sai (`10` phút): quá ngưỡng đi trễ thì ghi vi phạm; tổng trễ + về sớm quá ngưỡng thì tính công theo giờ có mặt.
   - `ReconcileIntervalSeconds`: Chu kỳ chạy nền của `AttendanceWorker` (`30` giây, tối thiểu `10`).
 - **Launch Profiles (`DACN_Nhom2/Properties/launchSettings.json`):** Gồm `LAN-DienThoai` (mở sẵn `/ChamCong/ManHinhQr` trên `0.0.0.0:5156`), `http` (`http://0.0.0.0:5156`), `https` (`https://localhost:7150;http://0.0.0.0:5156`) và `IIS Express`.
 

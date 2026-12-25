@@ -268,13 +268,12 @@ public sealed class AttendanceService
 
         var now = Now;
 
-        // Những bản ghi đã có giờ vào nhưng chưa chốt vẫn được
-        // xử lý kể cả khi nằm ngoài khoảng 7 ngày.
+        // Chỉ đọc bản ghi chưa chốt, kể cả ngoài khoảng 7 ngày. Ca đã chốt giữ nguyên
+        // kết quả; ngoại lệ là dữ liệu cũ chưa có số giây đi trễ.
         var openRecords = await _db.ChamCongCas
             .Include(x => x.PhanCong)
                 .ThenInclude(x => x.MaCaNavigation)
-            // Tính lại cả dữ liệu từng bị loại ca do đến trễ hoặc bị cắt giờ.
-            // Giữ nguyên giờ quét và các quyết định miễn chuyên cần.
+            .Where(x => !x.DaChot || (x.GioVao != null && x.SoGiayDiTre == null))
             .ToListAsync();
 
         foreach (var record in openRecords)
@@ -361,15 +360,13 @@ public sealed class AttendanceService
         reason = reason?.Trim();
         if (string.IsNullOrEmpty(reason) || reason.Length > 255)
             throw new AttendanceRuleException("Cần nhập lý do điều chỉnh từ 1 đến 255 ký tự.");
+        if (reason.StartsWith(DieuChinhChuyenCan.TienToGioCong, StringComparison.OrdinalIgnoreCase))
+            throw new AttendanceRuleException("Lý do không được bắt đầu bằng nhãn dành cho điều chỉnh giờ công.");
 
         await using var transaction = await _db.Database.BeginTransactionAsync();
         await AcquireLockAsync();
 
-        bool authorized = await _db.TaiKhoans.AnyAsync(x => x.MaTaiKhoan == managerId
-            && x.TrangThai == "Hoạt động"
-            && (x.MaVaiTroNavigation.TenVaiTro == "Admin" || x.MaVaiTroNavigation.TenVaiTro == "Quản lý"));
-        if (!authorized)
-            throw new AttendanceRuleException("Chỉ quản lý hoặc quản trị viên đang hoạt động được điều chỉnh chuyên cần.");
+        await RequireManagerAsync(managerId);
 
         var attendance = await _db.ChamCongCas.Include(x => x.PhanCong)
             .ThenInclude(x => x.MaCaNavigation).SingleOrDefaultAsync(x => x.MaPhanCong == assignmentId);
@@ -389,6 +386,70 @@ public sealed class AttendanceService
         {
             ChamCong = attendance, MaPhanCong = assignmentId, MaTaiKhoan = managerId,
             MienViPham = exempt, LyDo = reason, ThoiDiem = now
+        });
+
+        await _db.SaveChangesAsync();
+        await transaction.CommitAsync();
+    }
+
+    private async Task RequireManagerAsync(int accountId)
+    {
+        bool authorized = await _db.TaiKhoans.AnyAsync(x => x.MaTaiKhoan == accountId
+            && x.TrangThai == "Hoạt động"
+            && (x.MaVaiTroNavigation.TenVaiTro == "Admin" || x.MaVaiTroNavigation.TenVaiTro == "Quản lý"));
+        if (!authorized)
+            throw new AttendanceRuleException("Chỉ quản lý hoặc quản trị viên đang hoạt động được điều chỉnh chấm công.");
+    }
+
+    /// <summary>
+    /// Quản lý quyết định giờ công khi thiếu lượt quét hoặc cần sửa kết quả đã chốt.
+    /// Không sửa giờ quét. Dùng chung nhật ký DieuChinhChuyenCan, giờ trước/sau nằm trong LyDo.
+    /// </summary>
+    public async Task AdjustCreditAsync(int managerId, int assignmentId, int minutes, string? reason)
+    {
+        reason = reason?.Trim();
+        if (string.IsNullOrEmpty(reason) || reason.Length > 200)
+            throw new AttendanceRuleException("Cần nhập lý do điều chỉnh giờ công từ 1 đến 200 ký tự.");
+
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+        await AcquireLockAsync();
+        await RequireManagerAsync(managerId);
+
+        var attendance = await _db.ChamCongCas.Include(x => x.PhanCong)
+            .ThenInclude(x => x.MaCaNavigation).SingleOrDefaultAsync(x => x.MaPhanCong == assignmentId);
+        if (attendance == null)
+            throw new AttendanceRuleException("Ca này chưa có hồ sơ chấm công.");
+        if (attendance.PhanCong.TrangThai is "Đã hủy" or "Nghỉ")
+            throw new AttendanceRuleException("Phân công đã hủy hoặc nghỉ, không tính giờ công.");
+
+        var now = Now;
+        var interval = ShiftTimeCalculator.CreateInterval(attendance.PhanCong.NgayLam,
+            attendance.PhanCong.MaCaNavigation.GioBatDau, attendance.PhanCong.MaCaNavigation.GioKetThuc);
+        // Nhân viên còn được quét ra thì chưa duyệt thay.
+        if (!attendance.DaChot && now <= interval.End.AddMinutes(_options.CheckOutLateMinutes))
+            throw new AttendanceRuleException("Ca còn trong thời gian chấm công. Chỉ duyệt sau khi hết hạn quét ra.");
+
+        int planned = (int)(interval.End - interval.Start).TotalSeconds;
+        if (minutes < 0 || minutes > planned / 60)
+            throw new AttendanceRuleException($"Giờ công phải từ 0 đến {planned / 60} phút theo lịch ca.");
+
+        int before = attendance.GiayDuocGhiNhan;
+        int after = minutes * 60;
+        if (attendance.DaChot && before == after)
+            throw new AttendanceRuleException("Giờ công mới trùng với giờ công hiện tại.");
+
+        attendance.GiayDuocGhiNhan = after;
+        attendance.DuCa = after == planned;
+        attendance.DaChot = true;
+        attendance.KetQua = "Quản lý duyệt giờ công";
+        attendance.CapNhatLuc = now;
+        attendance.PhanCong.TrangThai = "Hoàn thành";
+        _db.DieuChinhChuyenCans.Add(new DieuChinhChuyenCan
+        {
+            ChamCong = attendance, MaPhanCong = assignmentId, MaTaiKhoan = managerId,
+            MienViPham = attendance.MienViPhamChuyenCan, ThoiDiem = now,
+            LyDo = $"{DieuChinhChuyenCan.TienToGioCong} {AttendanceCalculator.FormatDuration(before)} → " +
+                $"{AttendanceCalculator.FormatDuration(after)}] {reason}"
         });
 
         await _db.SaveChangesAsync();

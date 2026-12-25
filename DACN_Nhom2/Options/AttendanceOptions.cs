@@ -17,6 +17,7 @@ public sealed class AttendanceOptions
     public int CheckInEarlyMinutes { get; set; } = 30;
 
     // Đến trễ không quá 10 phút không ghi vi phạm chuyên cần.
+    // Tổng đến trễ + về sớm không quá mức này thì vẫn tính đủ giờ công của ca.
     public int LateGraceMinutes { get; set; } = 10;
 
     // Cho phép chấm ra muộn tối đa 120 phút sau cuối ca.

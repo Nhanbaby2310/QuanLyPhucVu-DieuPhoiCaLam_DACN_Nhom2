@@ -66,8 +66,8 @@ var shortDemo = SixHourAssignment();
 shortDemo.ChamCong = new ChamCongCa { PhanCong = shortDemo,
     GioVao = start, GioRa = start.AddSeconds(135) };
 AttendanceCalculator.Calculate(shortDemo.ChamCong, options, start.AddSeconds(135));
-Check(shortDemo.ChamCong.DaChot && shortDemo.ChamCong.GiayDuocGhiNhan == 0,
-    "checkout after 2m15s retains punches for review without completing the shift");
+Check(shortDemo.ChamCong.DaChot && shortDemo.ChamCong.GiayDuocGhiNhan == 135,
+    "checkout after 2m15s credits only the time present");
 Check(!AttendanceCalculator.IsFullShift(shortDemo), "2m15s of a six-hour shift does not earn a shift");
 Check(AttendanceCalculator.ActualElapsedSeconds(shortDemo.ChamCong, end) == 135 &&
     AttendanceCalculator.FormatDuration(135) == "00:02:15", "closed duration stops at checkout and keeps seconds");
@@ -75,9 +75,9 @@ var justShort = SixHourAssignment();
 justShort.ChamCong = new ChamCongCa { PhanCong = justShort,
     GioVao = start, GioRa = start.AddHours(6).AddSeconds(-1) };
 AttendanceCalculator.Calculate(justShort.ChamCong, options, start.AddHours(6));
-Check(!AttendanceCalculator.IsFullShift(justShort) && justShort.ChamCong.GiayDuocGhiNhan == 0,
-    "5h59m59s is not rounded up to a complete six-hour shift");
-justShort.ChamCong.GioRa = start.AddHours(6);
+Check(AttendanceCalculator.IsFullShift(justShort) && justShort.ChamCong.GiayDuocGhiNhan == 21600,
+    "leaving one second early stays inside tolerance and earns the full shift");
+justShort.ChamCong = new ChamCongCa { PhanCong = justShort, GioVao = start, GioRa = start.AddHours(6) };
 AttendanceCalculator.Calculate(justShort.ChamCong, options, start.AddHours(6));
 Check(AttendanceCalculator.IsFullShift(justShort) && justShort.ChamCong.GiayDuocGhiNhan == 21600,
     "exactly six scheduled hours earns one shift");
@@ -101,7 +101,7 @@ legacy.TrangThai = "Hoàn thành";
 db.PhanCongCas.AddRange(full, partial, legacy, missing, shortDemo);
 await db.SaveChangesAsync();
 Check(full.ChamCong.DuCa && AttendanceCalculator.RecognizedHours(full) == 4m, "completed shift earns scheduled hours without extra credit for staying later");
-Check(partial.ChamCong.DuCa && partial.ChamCong.DiTre && AttendanceCalculator.RecognizedHours(partial) == 4m, "late arrival finishing at shift end earns one shift with scheduled hours");
+Check(!partial.ChamCong.DuCa && partial.ChamCong.DiTre && AttendanceCalculator.RecognizedHours(partial) == 3m, "one hour late earns three hours present, not a full shift");
 Check(!missing.ChamCong.DaChot && AttendanceCalculator.RecognizedHours(missing) == 0m, "missing checkout is not credited");
 Check(AttendanceCalculator.IsFullShift(legacy) && AttendanceCalculator.RecognizedHours(legacy) == 4m, "preserve legacy approved history");
 AttendanceCalculator.Calculate(full.ChamCong, options, end.AddHours(2));
@@ -120,17 +120,17 @@ T WithUser<T>(T controller, string userRole) where T : Controller
 db.ChangeTracker.Clear();
 var home = WithUser(new HomeController(NullLogger<HomeController>.Instance, db), "Admin");
 var adminVm = (DashboardViewModel)((ViewResult)await home.Index()).Model!;
-Check(adminVm.CaHoanThanhHomNay == 3, "admin daily count includes late arrival completing the shift");
-Check(adminVm.NhanVienChuaDat.Single().SoCaDaLam == 3 &&
-    adminVm.NhanVienChuaDat.Single().TongGioLam == 12d, "weekly hours use scheduled duration for all completed shifts including late staff");
+Check(adminVm.CaHoanThanhHomNay == 2, "admin daily count excludes partial shifts");
+Check(adminVm.NhanVienChuaDat.Single().SoCaDaLam == 2 &&
+    adminVm.NhanVienChuaDat.Single().TongGioLam == 11.0375d, "weekly hours add full shifts and time present in partial shifts");
 var employeeHome = WithUser(new HomeController(NullLogger<HomeController>.Instance, db), "Nhân viên");
 var employeeVm = (NhanVienDashboardViewModel)((ViewResult)await employeeHome.Index()).Model!;
-Check(employeeVm.SoCaTrongTuan == 3 && employeeVm.TongGioTrongTuan == 12m, "employee dashboard agrees with manager");
+Check(employeeVm.SoCaTrongTuan == 2 && employeeVm.TongGioTrongTuan == 11.0375m, "employee dashboard agrees with manager");
 var reports = WithUser(new ThongKeController(db), "Nhân viên");
 var personal = (ThongKeCaNhanViewModel)((ViewResult)await reports.CaNhan(today,today)).Model!;
-Check(personal.TongSoCa == 3 && personal.TongSoGio == 12m, "personal report uses scheduled shift credit");
+Check(personal.TongSoCa == 2 && personal.TongSoGio == 11.0375m, "personal report uses recognized credit");
 var total = (ThongKeTongHopPageViewModel)((ViewResult)await reports.TongHop(null,today,today)).Model!;
-Check(total.DanhSach.Single().TongSoCa == 3 && total.DanhSach.Single().TongSoGio == 12m, "aggregate report agrees");
+Check(total.DanhSach.Single().TongSoCa == 2 && total.DanhSach.Single().TongSoGio == 11.0375m, "aggregate report agrees");
 
 var scheduling = new ShiftSchedulingService(db,
     new ShiftApprovalEvaluator(Options.Create(new ShiftApprovalOptions())));
@@ -157,17 +157,18 @@ var oldThreshold = new PhanCongCa { MaNhanVien = nv.MaNhanVien,
         SoLuongNhanVienToiThieu = 1, SoLuongNhanVienToiDa = 10 },
     NgayLam = today.AddDays(-1), NgayTao = start.AddDays(-2), TrangThai = "Đã phân công" };
 oldThreshold.ChamCong = new ChamCongCa { PhanCong = oldThreshold,
-    GioVao = start.AddDays(-1), GioRa = end.AddDays(-1).AddMinutes(-2) };
+    GioVao = start.AddDays(-1), GioRa = end.AddDays(-1).AddMinutes(-30) };
 AttendanceCalculator.Calculate(oldThreshold.ChamCong, options, end.AddDays(-1));
-// Mô phỏng kết quả đủ ca đã lưu theo chính sách 95% cũ.
-oldThreshold.ChamCong.DuCa = true;
+// Mô phỏng ca đã chốt 0 giờ theo quy tắc cũ, trước khi có cột đi trễ.
+oldThreshold.ChamCong.GiayDuocGhiNhan = 0;
+oldThreshold.ChamCong.SoGiayDiTre = null;
 db.PhanCongCas.Add(oldThreshold);
 await db.SaveChangesAsync();
-Check(oldThreshold.ChamCong.DuCa, "fixture has a historical shift approved at 95 percent");
 await service.ReconcileAsync();
-Check(!oldThreshold.ChamCong.DuCa && oldThreshold.ChamCong.GiayDuocGhiNhan == 0
-    && oldThreshold.ChamCong.GioRa == end.AddDays(-1).AddMinutes(-2),
-    "reconciliation flags old early checkout without altering its raw timestamp");
+Check(oldThreshold.ChamCong.DaChot && oldThreshold.ChamCong.GiayDuocGhiNhan == 0
+    && oldThreshold.ChamCong.SoGiayDiTre == 0
+    && oldThreshold.ChamCong.GioRa == end.AddDays(-1).AddMinutes(-30),
+    "reconciliation keeps finalized historical credit and only backfills lateness");
 var stableTimestamp = await db.ChamCongCas.AsNoTracking()
     .Where(x => x.MaPhanCong == full.MaPhanCong).Select(x => x.CapNhatLuc).SingleAsync();
 await service.ReconcileAsync();
@@ -179,7 +180,7 @@ catch (AttendanceRuleException) { Check(true, "reject unrecognized account"); }
 // Drop tracked snapshots and query again to verify Include paths, not cached navigation fixup.
 db.ChangeTracker.Clear();
 var reportAgain = (ThongKeCaNhanViewModel)((ViewResult)await reports.CaNhan(today,today)).Model!;
-Check(reportAgain.TongSoGio == 12m && reportAgain.TongSoCa == 3, "fresh database query includes late completed shift without crediting early checkout");
+Check(reportAgain.TongSoGio == 11.0375m && reportAgain.TongSoCa == 2, "fresh database query returns the same recognized credit");
 AttendanceCountingPolicyChecks.Run(Check);
 await ShiftAttendanceChecks.RunAsync(Check);
 await SingleUseQrChecks.RunAsync(Check);

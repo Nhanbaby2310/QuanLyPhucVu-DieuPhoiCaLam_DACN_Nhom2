@@ -344,6 +344,30 @@ public class ChamCongController : Controller
         return View(model);
     }
 
+    [HttpPost, ValidateAntiForgeryToken]
+    [Authorize(Roles = "Admin,Quản lý")]
+    public async Task<IActionResult> DuyetGioCong(int id, AttendanceCreditForm form)
+    {
+        if (!ModelState.IsValid)
+        {
+            TempData["Error"] = string.Join(" ", ModelState.Values.SelectMany(x => x.Errors)
+                .Select(x => x.ErrorMessage).Where(x => x.Length > 0));
+        }
+        else
+        {
+            try
+            {
+                await _attendance.AdjustCreditAsync(AccountId, id, form.SoPhut!.Value, form.LyDo);
+                TempData["Success"] = "Đã duyệt giờ công. Giờ quét gốc được giữ nguyên.";
+            }
+            catch (AttendanceRuleException exception)
+            {
+                TempData["Error"] = exception.Message;
+            }
+        }
+        return RedirectToAction(nameof(DieuChinhChuyenCan), new { id });
+    }
+
     private async Task<AttendanceAdjustmentViewModel?> LoadAdjustmentAsync(int id)
     {
         var attendance = await _db.ChamCongCas.AsNoTracking()

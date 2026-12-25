@@ -1,12 +1,15 @@
 @using DACN_Nhom2.Services.Attendance
 @model DACN_Nhom2.ViewModels.AttendanceAdjustmentViewModel
 @{
-    ViewData["Title"] = "Xét chuyên cần";
+    ViewData["Title"] = "Điều chỉnh chấm công";
     var cc = Model.ChamCong;
     var assignment = cc.PhanCong;
+    var interval = DACN_Nhom2.Services.Scheduling.ShiftTimeCalculator.CreateInterval(assignment.NgayLam,
+        assignment.MaCaNavigation.GioBatDau, assignment.MaCaNavigation.GioKetThuc);
+    var plannedMinutes = (int)(interval.End - interval.Start).TotalMinutes;
 }
 
-<h2>Xét chuyên cần</h2>
+<h2>Điều chỉnh chấm công</h2>
 <div class="card mb-3">
     <div class="card-body">
         <p><strong>@assignment.MaNhanVienNavigation.HoTen</strong> — @assignment.MaNhanVienNavigation.MaNhanVienCode</p>
@@ -14,9 +17,13 @@
             (@assignment.MaCaNavigation.GioBatDau.ToString("HH:mm") – @assignment.MaCaNavigation.GioKetThuc.ToString("HH:mm"))</p>
         <p>Giờ vào thực tế: <strong>@(cc.GioVao?.ToString("dd/MM/yyyy HH:mm:ss") ?? "—")</strong>.
             Đến sau giờ bắt đầu: <strong>@AttendanceCalculator.FormatDuration(cc.SoGiayDiTre ?? 0)</strong>.</p>
+        <p>Giờ ra thực tế: <strong>@(cc.GioRa?.ToString("dd/MM/yyyy HH:mm:ss") ?? "—")</strong>.
+            Về trước giờ kết thúc: <strong>@AttendanceCalculator.FormatDuration(AttendanceCalculator.EarlyLeaveSeconds(cc, interval))</strong>.</p>
+        <p>Có mặt trong ca: <strong>@AttendanceCalculator.FormatDuration(AttendanceCalculator.PresentSeconds(cc, interval))</strong>.
+            Giờ công: <strong>@AttendanceCalculator.FormatDuration(cc.GiayDuocGhiNhan)</strong> (@cc.KetQua).</p>
         <p>Chuyên cần: <strong>@cc.TrangThaiChuyenCan</strong></p>
-        <p class="text-muted mb-0">Đi trễ không làm mất ca đã hoàn thành. Miễn vi phạm chuyên cần giữ nguyên giờ quét
-            và kết quả tính ca; không tự duyệt trường hợp ra sớm. Mọi điều chỉnh đều lưu người thực hiện, thời điểm và lý do.</p>
+        <p class="text-muted mb-0">Miễn vi phạm đi trễ không làm thay đổi giờ công; giờ công được duyệt riêng bên dưới.
+            Cả hai đều giữ nguyên giờ quét gốc. Mọi điều chỉnh đều lưu người thực hiện, thời điểm và lý do.</p>
     </div>
 </div>
 
@@ -39,6 +46,22 @@
     </div>
 </div>
 
+<div class="card mb-3">
+    <div class="card-body">
+        <h3 class="h5">Duyệt giờ công</h3>
+        <p class="small text-muted">Dùng khi quên quét, về sớm có lý do hoặc cần sửa kết quả đã chốt.
+            Tối đa @plannedMinutes phút theo lịch ca; chỉ duyệt được khi ca đã chốt hoặc hết hạn quét ra.</p>
+        <form asp-action="DuyetGioCong" asp-route-id="@cc.MaPhanCong" method="post">
+            <label for="SoPhut" class="form-label">Số phút công</label>
+            <input id="SoPhut" name="SoPhut" type="number" min="0" max="@plannedMinutes" step="1" required
+                   value="@(cc.GiayDuocGhiNhan / 60)" class="form-control mb-2" style="max-width: 220px;" />
+            <label for="LyDoGioCong" class="form-label">Lý do</label>
+            <textarea id="LyDoGioCong" name="LyDo" class="form-control mb-2" rows="2" maxlength="200" required></textarea>
+            <button type="submit" class="btn btn-primary">Duyệt giờ công</button>
+        </form>
+    </div>
+</div>
+
 <h3 class="h5">Lịch sử điều chỉnh</h3>
 <div class="table-responsive">
     <table class="table table-bordered">
@@ -49,7 +72,7 @@
                 <tr>
                     <td>@entry.ThoiDiem.ToString("dd/MM/yyyy HH:mm:ss")</td>
                     <td>@entry.NguoiThucHien.HoTenHienThi</td>
-                    <td>@(entry.MienViPham ? "Miễn vi phạm" : "Khôi phục vi phạm")</td>
+                    <td>@(entry.LaGioCong ? "Duyệt giờ công" : entry.MienViPham ? "Miễn vi phạm" : "Khôi phục vi phạm")</td>
                     <td>@entry.LyDo</td>
                 </tr>
             }

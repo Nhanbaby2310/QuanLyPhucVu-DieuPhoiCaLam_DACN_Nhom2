@@ -35,9 +35,9 @@
 </form>
 
 <p class="text-muted">
-    Có đủ lượt vào/ra và làm đến hết giờ ca thì được tính một ca theo lịch.
-    Đi trễ quá @ViewBag.LateGraceMinutes phút vẫn tính ca, đồng thời ghi vi phạm chuyên cần.
-    Không cần làm bù giờ đi trễ; ra muộn không tự cộng thêm công. Giờ hiển thị theo Việt Nam.
+    Đến trễ và về sớm tổng cộng không quá @ViewBag.LateGraceMinutes phút thì tính đủ ca; vượt quá thì tính theo giờ có mặt trong ca.
+    Đi trễ quá @ViewBag.LateGraceMinutes phút còn bị ghi vi phạm chuyên cần. Vào sớm, ra muộn không cộng thêm công.
+    Thiếu lượt quét tạm tính 0 giờ, chờ quản lý duyệt. Giờ hiển thị theo Việt Nam.
     Thiếu lượt quét chưa đồng nghĩa với vắng mặt.
 </p>
 
@@ -49,8 +49,8 @@
                 <th>Ca</th>
                 <th>Vào</th>
                 <th>Ra</th>
-                <th>Được tính 1 ca</th>
-                <th>Đi trễ</th>
+                <th>Giờ công</th>
+                <th>Đi trễ / về sớm</th>
                 <th>Chuyên cần</th>
                 <th>Kết quả</th>
             </tr>
@@ -87,9 +87,19 @@
                     </td>
 
                     <td>
-                        @(cc?.DaChot == true
-                            ? (cc.DuCa ? "Có" : "Ra sớm — cần kiểm tra")
-                            : "Chưa tính")
+                        @if (cc?.DaChot == true)
+                        {
+                            <strong>@AttendanceCalculator.FormatDuration(cc.GiayDuocGhiNhan)</strong>
+                            <div class="small text-muted">@(cc.DuCa ? "Đủ ca" : "Không đủ ca")</div>
+                        }
+                        else
+                        {
+                            <span>Chưa tính</span>
+                        }
+                        @if (cc?.GioVao != null && cc.GioRa != null)
+                        {
+                            <div class="small text-muted">Có mặt: @AttendanceCalculator.FormatDuration(AttendanceCalculator.PresentSeconds(cc, interval))</div>
+                        }
                     </td>
 
                     <td>
@@ -103,6 +113,10 @@
                         {
                             <span>—</span>
                         }
+                        @if (AttendanceCalculator.EarlyLeaveSeconds(cc, interval) > 0)
+                        {
+                            <div>Về sớm @AttendanceCalculator.FormatDuration(AttendanceCalculator.EarlyLeaveSeconds(cc, interval))</div>
+                        }
                     </td>
                     <td>
                         <span class="@(cc?.ViPhamChuyenCan == true ? "text-danger" : "")">@(cc?.TrangThaiChuyenCan ?? "Chưa có giờ vào")</span>
@@ -110,10 +124,10 @@
                         {
                             <div class="small text-muted">@cc.LyDoDieuChinhChuyenCan</div>
                         }
-                        @if (isManager && cc?.DiTre == true)
+                        @if (isManager && cc != null)
                         {
                             <a asp-action="DieuChinhChuyenCan" asp-route-id="@item.MaPhanCong"
-                               class="btn btn-sm btn-outline-secondary mt-1">Xét miễn / lịch sử</a>
+                               class="btn btn-sm btn-outline-secondary mt-1">Điều chỉnh / lịch sử</a>
                         }
                     </td>
 

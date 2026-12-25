@@ -13,7 +13,8 @@ public class ChamCongCa
     public DateTime? GioVao { get; set; }
     public DateTime? GioRa { get; set; }
 
-    // Giờ công theo thời lượng lịch khi được tính 1 ca; không phải thời gian ở lại.
+    // Giờ công được công nhận: đủ lịch ca nếu thiếu không quá dung sai,
+    // ngược lại là thời gian có mặt trong ca, hoặc số do quản lý duyệt.
     public int GiayDuocGhiNhan { get; set; }
 
     public bool DaChot { get; set; }
@@ -46,8 +47,15 @@ public class ChamCongCa
     public ICollection<DieuChinhChuyenCan> DieuChinhChuyenCans { get; set; } = new List<DieuChinhChuyenCan>();
 }
 
+// Nhật ký chung cho mọi điều chỉnh chấm công: miễn đi trễ và duyệt giờ công.
 public class DieuChinhChuyenCan
 {
+    // Dòng duyệt giờ công có LyDo dạng "[Giờ công trước → sau] lý do".
+    public const string TienToGioCong = "[Giờ công";
+
+    [NotMapped]
+    public bool LaGioCong => LyDo.StartsWith(TienToGioCong, StringComparison.Ordinal);
+
     public int MaDieuChinh { get; set; }
     public int MaPhanCong { get; set; }
     public int MaTaiKhoan { get; set; }
